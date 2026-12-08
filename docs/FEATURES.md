@@ -1,5 +1,8 @@
 # TARQIX — Features & Roadmap
 
+## Available in v0.4.0 (Provider Ecosystem)
+- **Optional Provider Adapters**: `TarqixFoundationModels` (availability-aware on-device), `TarqixGemini`, `TarqixOpenAI`, and `TarqixAnthropic` with injectable API key providers and no mandatory cloud dependencies.
+
 ## Available in v0.3.0 (Agentic Orchestration)
 - **Multi-Step Execution Plans**: `TarqixExecutionPlan` & `TarqixExecutionStep` via `TarqixOrchestrator` (`actor`).
 - **Human-in-the-Loop Confirmation**: Confirmation pauses (`TarqixError.confirmationRequired`) and `confirmAndResume(planID:)` with expiry checks.

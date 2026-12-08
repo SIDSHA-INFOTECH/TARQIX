@@ -34,6 +34,22 @@ let package = Package(
             name: "TarqixAgents",
             targets: ["TarqixAgents"]
         ),
+        .library(
+            name: "TarqixFoundationModels",
+            targets: ["TarqixFoundationModels"]
+        ),
+        .library(
+            name: "TarqixGemini",
+            targets: ["TarqixGemini"]
+        ),
+        .library(
+            name: "TarqixOpenAI",
+            targets: ["TarqixOpenAI"]
+        ),
+        .library(
+            name: "TarqixAnthropic",
+            targets: ["TarqixAnthropic"]
+        ),
     ],
     targets: [
         .target(
@@ -66,6 +82,34 @@ let package = Package(
         .target(
             name: "TarqixAgents",
             dependencies: ["TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixFoundationModels",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixGemini",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixOpenAI",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixAnthropic",
+            dependencies: ["TarqixCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
@@ -108,6 +152,19 @@ let package = Package(
         .testTarget(
             name: "TarqixAgentsTests",
             dependencies: ["TarqixAgents", "TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixProviderTests",
+            dependencies: [
+                "TarqixCore",
+                "TarqixFoundationModels",
+                "TarqixGemini",
+                "TarqixOpenAI",
+                "TarqixAnthropic"
+            ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
