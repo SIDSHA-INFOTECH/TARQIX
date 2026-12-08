@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI/CD**: `.github/workflows/ci.yml` for automated `swift test` and `Examples/TarqixAI` builds.
 - **Release & Security Docs**: `SECURITY.md`, `docs/INTEGRATION_GUIDE.md`, `docs/KNOWN_LIMITATIONS.md`, and `docs/VALIDATION_REPORT.md`.
 
+## [0.8.0] - 2026-12-09
+
+### Added
+- **Documentation & Diagrams**: Full integration guide and end-to-end demonstrations in `README.md` and `docs/INTEGRATION_GUIDE.md` with Mermaid architecture and execution flow diagrams.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added
