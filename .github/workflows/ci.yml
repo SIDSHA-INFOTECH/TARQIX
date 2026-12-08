@@ -1,0 +1,19 @@
+name: TARQIX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift Version
+        run: swift --version
+      - name: Build & Test TarqixKit
+        run: swift test
+      - name: Build TarqixAI Reference App
+        run: swift build --package-path Examples/TarqixAI

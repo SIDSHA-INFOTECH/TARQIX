@@ -5,6 +5,12 @@ All notable changes to **TARQIX / TarqixKit** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-09
+
+### Added
+- **CI/CD**: `.github/workflows/ci.yml` for automated `swift test` and `Examples/TarqixAI` builds.
+- **Release & Security Docs**: `SECURITY.md`, `docs/INTEGRATION_GUIDE.md`, `docs/KNOWN_LIMITATIONS.md`, and `docs/VALIDATION_REPORT.md`.
+
 ## [0.7.0] - 2026-12-09
 
 ### Added

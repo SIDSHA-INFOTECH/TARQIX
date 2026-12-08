@@ -1,9 +1,9 @@
 Product: TARQIX
 SDK: TarqixKit
 
-Current version: 0.7.0
-Current milestone: Version 0.7.0 — Memory & Context
-Current implementation task: Completed TarqixMemory & retention tests
+Current version: 0.9.0
+Current milestone: Version 0.9.0 — Release Candidate
+Current implementation task: Release Candidate validated and tagged
 
 Completed:
 - Task 01: Workspace and toolchain inspection (Swift 6.4.2, Xcode 27.2).
