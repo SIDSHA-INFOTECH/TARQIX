@@ -1,0 +1,87 @@
+// swift-tools-version: 6.4
+// The swift-tools-version declares the minimum version of Swift required to build this package.
+
+import PackageDescription
+
+let package = Package(
+    name: "TarqixKit",
+    platforms: [
+        .iOS(.v17),
+        .macOS(.v14)
+    ],
+    products: [
+        .library(
+            name: "TarqixKit",
+            targets: ["TarqixKit"]
+        ),
+        .library(
+            name: "TarqixCore",
+            targets: ["TarqixCore"]
+        ),
+        .library(
+            name: "TarqixTools",
+            targets: ["TarqixTools"]
+        ),
+        .library(
+            name: "TarqixLocal",
+            targets: ["TarqixLocal"]
+        ),
+    ],
+    targets: [
+        .target(
+            name: "TarqixCore",
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixTools",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixLocal",
+            dependencies: ["TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixKit",
+            dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixCoreTests",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixToolsTests",
+            dependencies: ["TarqixTools", "TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixLocalTests",
+            dependencies: ["TarqixLocal", "TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixKitTests",
+            dependencies: ["TarqixKit", "TarqixCore", "TarqixTools", "TarqixLocal"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+    ]
+)

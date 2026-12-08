@@ -1,0 +1,24 @@
+// swift-tools-version: 6.4
+import PackageDescription
+
+let package = Package(
+    name: "TarqixAI",
+    platforms: [
+        .iOS(.v17),
+        .macOS(.v14)
+    ],
+    dependencies: [
+        .package(path: "../..")
+    ],
+    targets: [
+        .executableTarget(
+            name: "TarqixAI",
+            dependencies: [
+                .product(name: "TarqixKit", package: "TARQIX")
+            ],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency")
+            ]
+        )
+    ]
+)
