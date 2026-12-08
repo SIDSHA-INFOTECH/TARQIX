@@ -9,23 +9,31 @@ import Foundation
 @_exported import TarqixCore
 @_exported import TarqixTools
 @_exported import TarqixLocal
+@_exported import TarqixPrompt
+@_exported import TarqixAgents
 
 /// Primary public facade for TarqixKit.
-/// Coordinates input validation, intent recognition, permission checks, and typed tool execution.
+/// Coordinates input validation, prompt refinement, intent recognition, permission checks, and orchestrated tool execution.
 public actor TarqixAgent {
     public let configuration: TarqixConfiguration
     private let registry: TarqixToolRegistry
     private let localProvider: TarqixLocalProvider
+    private let promptRefiner: TarqixPromptRefiner
+    private let orchestrator: TarqixOrchestrator
     private var permissionEvaluator: TarqixToolPermissionEvaluator
 
     public init(
         configuration: TarqixConfiguration = .offlineFirst,
         localRules: [TarqixLocalIntentRule] = [],
+        promptContext: TarqixPromptContext = TarqixPromptContext(),
         permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll
     ) {
         self.configuration = configuration
-        self.registry = TarqixToolRegistry()
+        let registry = TarqixToolRegistry()
+        self.registry = registry
         self.localProvider = TarqixLocalProvider(rules: localRules)
+        self.promptRefiner = TarqixPromptRefiner(context: promptContext)
+        self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration)
         self.permissionEvaluator = permissionEvaluator
     }
 
@@ -56,25 +64,38 @@ public actor TarqixAgent {
         try await execute(TarqixRequest(input: input))
     }
 
-    /// Executes a structured `TarqixRequest`.
+    /// Executes a structured `TarqixRequest` (supporting single and multi-intent commands).
     public func execute(_ request: TarqixRequest) async throws -> TarqixResponse {
         let start = ContinuousClock.now
         try Task.checkCancellation()
 
-        let trimmed = request.input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            throw TarqixError.invalidInput("Input cannot be empty.")
-        }
+        let refined = try promptRefiner.refine(request.input)
+        var steps: [TarqixExecutionStep] = []
 
-        guard let match = await localProvider.recognize(input: trimmed) else {
-            throw TarqixError.unsupportedIntent(trimmed)
+        for (index, segment) in refined.segments.enumerated() {
+            guard let match = await localProvider.recognize(input: segment.normalizedSegment) else {
+                throw TarqixError.unsupportedIntent(segment.normalizedSegment)
+            }
+            let tool = await registry.tool(named: match.toolName)
+            let requiresConfirmation = (tool?.confirmationPolicy == .always)
+                || (tool?.confirmationPolicy == .destructiveOnly && tool?.sideEffect == .destructive)
+
+            steps.append(
+                TarqixExecutionStep(
+                    index: index,
+                    intent: match.intent,
+                    toolName: match.toolName,
+                    arguments: match.arguments,
+                    requiresConfirmation: requiresConfirmation
+                )
+            )
         }
 
         try Task.checkCancellation()
 
-        let toolResult = try await registry.execute(
-            toolName: match.toolName,
-            arguments: match.arguments,
+        let plan = TarqixExecutionPlan(steps: steps)
+        let toolResults = try await orchestrator.execute(
+            plan: plan,
             permissionEvaluator: permissionEvaluator
         )
 
@@ -82,11 +103,13 @@ public actor TarqixAgent {
         let ms = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) / 1_000_000_000_000_000.0
 
+        let combinedText = toolResults.map(\.summary).joined(separator: "\n")
+
         return TarqixResponse(
             requestID: request.id,
-            text: toolResult.summary,
-            intent: match.intent,
-            toolResults: [toolResult],
+            text: combinedText,
+            intent: steps.first?.intent,
+            toolResults: toolResults,
             providerID: localProvider.id,
             state: .completed,
             durationMilliseconds: ms

@@ -1,0 +1,75 @@
+//
+//  TARQIX — Think. Reason. Execute.
+//  Author: Sidharth Shah
+//  Copyright © 2026 SidSha InfoTech. All rights reserved.
+//  SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Testing
+import TarqixCore
+import TarqixTools
+@testable import TarqixAgents
+
+private struct StepInput: Codable, Sendable {
+    let value: String
+}
+
+private struct StepOutput: Codable, Sendable {
+    let result: String
+}
+
+@Suite("TarqixAgents Orchestrator Tests")
+struct TarqixAgentsTests {
+    @Test("Executes multi-step plan in order")
+    func multiStepPlan() async throws {
+        let registry = TarqixToolRegistry()
+        try await registry.register(
+            TarqixTool(name: "step_tool", description: "Step", summaryBuilder: { $0.result }) { (input: StepInput) async throws -> StepOutput in
+                StepOutput(result: "done:\(input.value)")
+            }
+        )
+
+        let orchestrator = TarqixOrchestrator(registry: registry)
+        let intent1 = TarqixIntent(name: "s1", confidence: 1.0, rawInput: "1", normalizedInput: "1")
+        let intent2 = TarqixIntent(name: "s2", confidence: 1.0, rawInput: "2", normalizedInput: "2")
+        let plan = TarqixExecutionPlan(steps: [
+            TarqixExecutionStep(index: 0, intent: intent1, toolName: "step_tool", arguments: ["value": "A"]),
+            TarqixExecutionStep(index: 1, intent: intent2, toolName: "step_tool", arguments: ["value": "B"])
+        ])
+
+        let results = try await orchestrator.execute(plan: plan)
+        #expect(results.count == 2)
+        #expect(results[0].summary == "done:A")
+        #expect(results[1].summary == "done:B")
+    }
+
+    @Test("Pauses for confirmation and resumes on confirmAndResume")
+    func confirmationAndResumption() async throws {
+        let registry = TarqixToolRegistry()
+        try await registry.register(
+            TarqixTool(name: "danger_tool", description: "Danger", summaryBuilder: { $0.result }) { (input: StepInput) async throws -> StepOutput in
+                StepOutput(result: "confirmed:\(input.value)")
+            }
+        )
+
+        let orchestrator = TarqixOrchestrator(registry: registry)
+        let intent = TarqixIntent(name: "danger", confidence: 1.0, rawInput: "x", normalizedInput: "x")
+        let plan = TarqixExecutionPlan(steps: [
+            TarqixExecutionStep(
+                index: 0,
+                intent: intent,
+                toolName: "danger_tool",
+                arguments: ["value": "42"],
+                requiresConfirmation: true
+            )
+        ])
+
+        await #expect(throws: TarqixError.confirmationRequired(toolName: "danger_tool", summary: "Confirm execution of 'danger_tool'")) {
+            try await orchestrator.execute(plan: plan)
+        }
+
+        let resumed = try await orchestrator.confirmAndResume(planID: plan.id)
+        #expect(resumed.count == 1)
+        #expect(resumed[0].summary == "confirmed:42")
+    }
+}

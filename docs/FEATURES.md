@@ -1,5 +1,13 @@
 # TARQIX — Features & Roadmap
 
+## Available in v0.3.0 (Agentic Orchestration)
+- **Multi-Step Execution Plans**: `TarqixExecutionPlan` & `TarqixExecutionStep` via `TarqixOrchestrator` (`actor`).
+- **Human-in-the-Loop Confirmation**: Confirmation pauses (`TarqixError.confirmationRequired`) and `confirmAndResume(planID:)` with expiry checks.
+- **End-to-End Multi-Intent Pipeline**: `TarqixAgent` refines input with `TarqixPromptRefiner` and executes plans via `TarqixOrchestrator`.
+
+## Available in v0.2.0 (Offline Intelligence)
+- **Local Prompt Refinement (`TarqixPrompt`)**: Whitespace normalization, configurable domain vocabulary, multi-intent segmentation, negation preservation, relative date/time extraction, quantity extraction, and ambiguity detection.
+
 ## Available in v0.1.0 (SDK Foundation)
 - **Modular SPM Architecture**: `TarqixCore`, `TarqixTools`, `TarqixLocal`, `TarqixKit`.
 - **Swift 6 Strict Concurrency**: `Sendable` models and `actor`-isolated state.

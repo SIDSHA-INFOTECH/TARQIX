@@ -1,9 +1,9 @@
 Product: TARQIX
 SDK: TarqixKit
 
-Current version: 0.1.0
-Current milestone: Version 0.1.0 — SDK Foundation
-Current implementation task: Task 08 — Checkpoint
+Current version: 0.3.0
+Current milestone: Version 0.3.0 — Agentic Orchestration
+Current implementation task: Completed TarqixPrompt (0.2.0) & TarqixAgents (0.3.0)
 
 Completed:
 - Task 01: Workspace and toolchain inspection (Swift 6.4.2, Xcode 27.2).
@@ -43,7 +43,7 @@ Files changed:
 
 Build validation:
 - Command: `swift test`
-- Result: Passed (12 tests in 4 suites, 0 failures)
+- Result: Passed (18 tests in 6 suites, 0 failures)
 - Command: `swift build --package-path Examples/TarqixAI`
 - Result: Pending verification
 
