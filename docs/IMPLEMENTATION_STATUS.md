@@ -1,9 +1,9 @@
 Product: TARQIX
 SDK: TarqixKit
 
-Current version: 0.4.0
-Current milestone: Version 0.4.0 — Provider Ecosystem
-Current implementation task: Completed optional provider adapters & tests
+Current version: 0.5.0
+Current milestone: Version 0.5.0 — Voice Intelligence
+Current implementation task: Completed TarqixVoice & lifecycle tests
 
 Completed:
 - Task 01: Workspace and toolchain inspection (Swift 6.4.2, Xcode 27.2).
@@ -43,7 +43,7 @@ Files changed:
 
 Build validation:
 - Command: `swift test`
-- Result: Passed (21 tests in 7 suites, 0 failures)
+- Result: Passed (24 tests in 8 suites, 0 failures)
 - Command: `swift build --package-path Examples/TarqixAI`
 - Result: Pending verification
 

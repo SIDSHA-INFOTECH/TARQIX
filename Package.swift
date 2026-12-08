@@ -50,6 +50,10 @@ let package = Package(
             name: "TarqixAnthropic",
             targets: ["TarqixAnthropic"]
         ),
+        .library(
+            name: "TarqixVoice",
+            targets: ["TarqixVoice"]
+        ),
     ],
     targets: [
         .target(
@@ -115,6 +119,13 @@ let package = Package(
             ]
         ),
         .target(
+            name: "TarqixVoice",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
             name: "TarqixKit",
             dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal", "TarqixPrompt", "TarqixAgents"],
             swiftSettings: [
@@ -152,6 +163,13 @@ let package = Package(
         .testTarget(
             name: "TarqixAgentsTests",
             dependencies: ["TarqixAgents", "TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixVoiceTests",
+            dependencies: ["TarqixVoice", "TarqixCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]

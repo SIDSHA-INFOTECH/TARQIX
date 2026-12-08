@@ -5,6 +5,12 @@ All notable changes to **TARQIX / TarqixKit** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-09
+
+### Added
+- **`TarqixVoice`**: `TarqixVoiceState`, `TarqixVoiceError`, `TarqixSpeechRecognizer`, `TarqixSpeechSynthesizer`, and `TarqixVoiceController` (`actor`) for safe voice lifecycle management, concurrent session prevention, and cancellation.
+- **Tests**: Added `TarqixVoiceTests` (24 total passing tests across 8 suites).
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

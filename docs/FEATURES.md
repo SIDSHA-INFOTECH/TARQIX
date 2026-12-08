@@ -1,5 +1,8 @@
 # TARQIX — Features & Roadmap
 
+## Available in v0.5.0 (Voice Intelligence)
+- **Voice Lifecycle (`TarqixVoice`)**: `TarqixVoiceController` (`actor`), replaceable `TarqixSpeechRecognizer` & `TarqixSpeechSynthesizer` protocols, concurrent session prevention, and cancellation.
+
 ## Available in v0.4.0 (Provider Ecosystem)
 - **Optional Provider Adapters**: `TarqixFoundationModels` (availability-aware on-device), `TarqixGemini`, `TarqixOpenAI`, and `TarqixAnthropic` with injectable API key providers and no mandatory cloud dependencies.
 
