@@ -1,0 +1,18 @@
+# TARQIX — Features & Roadmap
+
+## Available in v0.1.0 (SDK Foundation)
+- **Modular SPM Architecture**: `TarqixCore`, `TarqixTools`, `TarqixLocal`, `TarqixKit`.
+- **Swift 6 Strict Concurrency**: `Sendable` models and `actor`-isolated state.
+- **Offline-First Execution**: Deterministic local intent recognition with zero network or API key requirements.
+- **Typed Tool Registry**: `Codable & Sendable` input/output tools, duplicate registration protection, required argument validation, and host-controlled permission evaluators.
+- **Streaming Lifecycle Events**: `AsyncThrowingStream<TarqixExecutionEvent, Error>` via `agent.stream(_:)`.
+- **Reference App (`Examples/TarqixAI`)**: Standalone SwiftUI app with TARQIX branding, animated intelligence orb, chat UI, tool execution card, and persistent task list.
+
+## Planned Milestones
+- **v0.2.0 — Offline Intelligence**: `TarqixPrompt` normalization, entity/date/quantity/negation extraction, multi-intent segmentation.
+- **v0.3.0 — Agentic Orchestration**: `TarqixAgents` multi-step execution plans, dependent/parallel steps, confirmation & resumption.
+- **v0.4.0 — Provider Ecosystem**: Apple Foundation Models, Gemini, OpenAI, Anthropic, and capability-based routing.
+- **v0.5.0 — Voice Intelligence**: `TarqixVoice` speech-to-text, text-to-speech, and audio lifecycle management.
+- **v0.6.0 — Premium UI & Studio**: `TarqixUI` reusable components and TARQIX Studio developer playground.
+- **v0.7.0 — Memory & Context**: `TarqixMemory` replaceable session persistence and retention policies.
+- **v0.9.0 / v1.0.0 — Release Candidate & Stable SDK**: Security audit, performance benchmarks, DocC, and commercial distribution readiness.
