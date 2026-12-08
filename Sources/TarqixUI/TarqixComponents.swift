@@ -96,3 +96,87 @@ public struct TarqixExecutionCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 }
+
+/// Actionable confirmation card for human-in-the-loop tool execution.
+public struct TarqixConfirmationCard: View {
+    public let toolName: String
+    public let summary: String
+    public let theme: TarqixTheme
+    public let onConfirm: () -> Void
+    public let onDeny: () -> Void
+
+    public init(
+        toolName: String,
+        summary: String,
+        theme: TarqixTheme = .default,
+        onConfirm: @escaping () -> Void,
+        onDeny: @escaping () -> Void
+    ) {
+        self.toolName = toolName
+        self.summary = summary
+        self.theme = theme
+        self.onConfirm = onConfirm
+        self.onDeny = onDeny
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.shield.fill")
+                    .foregroundStyle(theme.cyan)
+                Text("Confirmation Required: \(toolName)")
+                    .font(.caption.bold())
+                    .foregroundStyle(theme.primaryText)
+            }
+            Text(summary)
+                .font(.caption)
+                .foregroundStyle(theme.secondaryText)
+            HStack(spacing: 10) {
+                Button("Approve", action: onConfirm)
+                    .buttonStyle(.borderedProminent)
+                    .tint(theme.electricBlue)
+                Button("Deny", role: .cancel, action: onDeny)
+                    .buttonStyle(.bordered)
+            }
+        }
+        .padding(12)
+        .background(theme.deepNavy)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+/// Inspector view displaying execution metadata, recognized intent, and tool results.
+public struct TarqixAgentInspectorView: View {
+    public let response: TarqixResponse
+    public let theme: TarqixTheme
+
+    public init(response: TarqixResponse, theme: TarqixTheme = .default) {
+        self.response = response
+        self.theme = theme
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Agent Inspector")
+                    .font(.caption.bold())
+                    .foregroundStyle(theme.primaryText)
+                Spacer()
+                Text(response.providerID)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(theme.cyan)
+            }
+            if let intent = response.intent {
+                Text("Intent: \(intent.name) (\(Int(intent.confidence * 100))%)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(theme.secondaryText)
+            }
+            ForEach(response.toolResults, id: \.toolName) { result in
+                TarqixExecutionCard(result: result, theme: theme)
+            }
+        }
+        .padding(12)
+        .background(theme.midnight)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+}
