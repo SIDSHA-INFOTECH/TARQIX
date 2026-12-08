@@ -26,6 +26,10 @@ let package = Package(
             name: "TarqixLocal",
             targets: ["TarqixLocal"]
         ),
+        .library(
+            name: "TarqixPrompt",
+            targets: ["TarqixPrompt"]
+        ),
     ],
     targets: [
         .target(
@@ -36,6 +40,13 @@ let package = Package(
         ),
         .target(
             name: "TarqixTools",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixPrompt",
             dependencies: ["TarqixCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
@@ -72,6 +83,13 @@ let package = Package(
         .testTarget(
             name: "TarqixLocalTests",
             dependencies: ["TarqixLocal", "TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixPromptTests",
+            dependencies: ["TarqixPrompt", "TarqixCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
