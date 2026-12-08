@@ -144,3 +144,21 @@ let memory = TarqixInMemoryStore(policy: TarqixRetentionPolicy(maxEntriesPerSess
 try await memory.append(TarqixMemoryEntry(sessionID: "default", role: .user, content: "Hello"))
 let history = try await memory.entries(for: "default")
 ```
+
+---
+
+## 7. Voice Integration (`TarqixVoice`)
+
+`TarqixVoice` provides `TarqixVoiceController` along with replaceable `TarqixSpeechRecognizer` and `TarqixSpeechSynthesizer` protocols so your app can plug in `Speech` / `AVFoundation` or custom audio engines while keeping lifecycle state safe:
+
+```swift
+import TarqixVoice
+
+let voice = TarqixVoiceController(
+    recognizer: YourSpeechRecognizer(),
+    synthesizer: YourSpeechSynthesizer()
+)
+
+let transcript = try await voice.listen()
+try await voice.speak("Executed: \(transcript)")
+```
