@@ -1,9 +1,9 @@
 Product: TARQIX
 SDK: TarqixKit
 
-Current version: 0.5.0
-Current milestone: Version 0.5.0 — Voice Intelligence
-Current implementation task: Completed TarqixVoice & lifecycle tests
+Current version: 0.6.0
+Current milestone: Version 0.6.0 — Premium UI & Studio
+Current implementation task: Completed TarqixUI & TarqixAI integration
 
 Completed:
 - Task 01: Workspace and toolchain inspection (Swift 6.4.2, Xcode 27.2).

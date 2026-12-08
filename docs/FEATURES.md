@@ -1,5 +1,8 @@
 # TARQIX — Features & Roadmap
 
+## Available in v0.6.0 (Premium UI)
+- **SwiftUI SDK (`TarqixUI`)**: Configurable `TarqixTheme`, `TarqixOrbView`, `TarqixProviderStatusView`, and `TarqixExecutionCard` consumed by `Examples/TarqixAI`.
+
 ## Available in v0.5.0 (Voice Intelligence)
 - **Voice Lifecycle (`TarqixVoice`)**: `TarqixVoiceController` (`actor`), replaceable `TarqixSpeechRecognizer` & `TarqixSpeechSynthesizer` protocols, concurrent session prevention, and cancellation.
 

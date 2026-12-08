@@ -7,6 +7,7 @@
 
 import SwiftUI
 import TarqixKit
+import TarqixUI
 
 @main
 struct TarqixAIApp: App {
@@ -172,33 +173,12 @@ struct ContentView: View {
                     .foregroundStyle(Color(red: 0.58, green: 0.639, blue: 0.722))
             }
             Spacer()
-            Label(viewModel.providerStatus, systemImage: "bolt.shield.fill")
-                .font(.caption2)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(Color(red: 0.063, green: 0.106, blue: 0.188))
-                .clipShape(Capsule())
+            TarqixProviderStatusView(statusText: viewModel.providerStatus, isOffline: true)
         }
     }
 
     private var orbView: some View {
-        Circle()
-            .fill(
-                RadialGradient(
-                    colors: [
-                        Color(red: 0.133, green: 0.827, blue: 0.933),
-                        Color(red: 0.145, green: 0.388, blue: 0.922),
-                        Color(red: 0.506, green: 0.549, blue: 0.973).opacity(0.4)
-                    ],
-                    center: .center,
-                    startRadius: 4,
-                    endRadius: 40
-                )
-            )
-            .frame(width: 64, height: 64)
-            .scaleEffect(viewModel.isProcessing ? 1.12 : 1.0)
-            .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: viewModel.isProcessing)
-            .accessibilityLabel("TARQIX Intelligence Orb")
+        TarqixOrbView(isActive: viewModel.isProcessing, size: 64)
     }
 
     private var chatListView: some View {
@@ -215,16 +195,7 @@ struct ContentView: View {
                             )
                             .clipShape(RoundedRectangle(cornerRadius: 12))
                         if let result = msg.toolResult {
-                            HStack(spacing: 6) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundStyle(Color(red: 0.204, green: 0.827, blue: 0.6))
-                                Text("Tool: \(result.toolName)")
-                                    .font(.caption2.monospaced())
-                            }
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.white.opacity(0.06))
-                            .clipShape(Capsule())
+                            TarqixExecutionCard(result: result)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: msg.isUser ? .trailing : .leading)

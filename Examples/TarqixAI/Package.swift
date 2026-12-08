@@ -14,7 +14,8 @@ let package = Package(
         .executableTarget(
             name: "TarqixAI",
             dependencies: [
-                .product(name: "TarqixKit", package: "TARQIX")
+                .product(name: "TarqixKit", package: "TARQIX"),
+                .product(name: "TarqixUI", package: "TARQIX")
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency")

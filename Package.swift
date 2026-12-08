@@ -54,6 +54,10 @@ let package = Package(
             name: "TarqixVoice",
             targets: ["TarqixVoice"]
         ),
+        .library(
+            name: "TarqixUI",
+            targets: ["TarqixUI"]
+        ),
     ],
     targets: [
         .target(
@@ -120,6 +124,13 @@ let package = Package(
         ),
         .target(
             name: "TarqixVoice",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
+            name: "TarqixUI",
             dependencies: ["TarqixCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
