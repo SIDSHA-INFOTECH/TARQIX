@@ -4,6 +4,20 @@ This guide walks through integrating **TarqixKit** into your iOS (17+) or macOS 
 
 ---
 
+## Execution Lifecycle
+
+```mermaid
+flowchart LR
+    Input["User Input"] --> Refine["TarqixPromptRefiner"]
+    Refine --> Recognize["TarqixLocalProvider"]
+    Recognize --> Plan["TarqixOrchestrator"]
+    Plan --> Auth["Permission & Confirmation"]
+    Auth --> Tool["Registered TarqixTool"]
+    Tool --> Response["TarqixResponse"]
+```
+
+---
+
 ## 1. Installation (Swift Package Manager)
 
 Add `TarqixKit` to your `Package.swift` dependencies:

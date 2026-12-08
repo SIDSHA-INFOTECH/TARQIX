@@ -20,6 +20,19 @@ Developed by **SidSha InfoTech** · Licensed under **AGPL-3.0-only**.
 
 ---
 
+## Architecture Flow
+
+```mermaid
+flowchart TD
+    A["Host App / TARQIX AI"] --> B["TarqixKit (TarqixAgent)"]
+    B --> C["THINK: TarqixPrompt · TarqixMemory · TarqixLocal"]
+    C --> D["REASON: TarqixAgents · Provider Routing · Validation"]
+    D --> E["EXECUTE: TarqixTools · Permissions · Verification"]
+    E --> F["Host Business Tools"]
+```
+
+---
+
 ## 1. Installation (Swift Package Manager)
 
 Add `TarqixKit` to your `Package.swift`:
