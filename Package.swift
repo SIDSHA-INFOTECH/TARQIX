@@ -58,6 +58,10 @@ let package = Package(
             name: "TarqixUI",
             targets: ["TarqixUI"]
         ),
+        .library(
+            name: "TarqixMemory",
+            targets: ["TarqixMemory"]
+        ),
     ],
     targets: [
         .target(
@@ -137,6 +141,13 @@ let package = Package(
             ]
         ),
         .target(
+            name: "TarqixMemory",
+            dependencies: ["TarqixCore"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .target(
             name: "TarqixKit",
             dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal", "TarqixPrompt", "TarqixAgents"],
             swiftSettings: [
@@ -174,6 +185,13 @@ let package = Package(
         .testTarget(
             name: "TarqixAgentsTests",
             dependencies: ["TarqixAgents", "TarqixCore", "TarqixTools"],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+            ]
+        ),
+        .testTarget(
+            name: "TarqixMemoryTests",
+            dependencies: ["TarqixMemory", "TarqixCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]

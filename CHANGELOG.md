@@ -5,6 +5,12 @@ All notable changes to **TARQIX / TarqixKit** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-09
+
+### Added
+- **`TarqixMemory`**: `TarqixMemoryRole`, `TarqixMemoryEntry`, `TarqixRetentionPolicy`, `TarqixMemoryStore` protocol, and `TarqixInMemoryStore` (`actor`) supporting session isolation, context trimming, JSON export, and deletion.
+- **Tests**: Added `TarqixMemoryTests` (26 total passing tests across 9 suites).
+
 ## [0.6.0] - 2026-12-09
 
 ### Added

@@ -1,5 +1,8 @@
 # TARQIX — Features & Roadmap
 
+## Available in v0.7.0 (Memory & Context)
+- **Replaceable Memory (`TarqixMemory`)**: `TarqixMemoryStore` protocol, `TarqixRetentionPolicy`, and `TarqixInMemoryStore` (`actor`) with multi-session isolation, trimming, export, and deletion.
+
 ## Available in v0.6.0 (Premium UI)
 - **SwiftUI SDK (`TarqixUI`)**: Configurable `TarqixTheme`, `TarqixOrbView`, `TarqixProviderStatusView`, and `TarqixExecutionCard` consumed by `Examples/TarqixAI`.
 
