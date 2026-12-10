@@ -1,0 +1,80 @@
+# Changelog
+
+All notable changes to **TARQIX / TarqixKit** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.10.0-dev] - 2026-12-11 (branch: feat/m3-persistent-hybrid-rag)
+
+### Added
+- **`TarqixHarness`**: `TarqixHarnessEngine`, `TarqixHarnessBudget`, `TarqixHarnessDecision`, `TarqixContextManager`, and `TarqixSkill`.
+- **`TarqixRAG`**: `TarqixRAGEngine`, `TarqixNaturalLanguageEmbeddingProvider`, `TarqixCoreMLEmbeddingProvider`, `TarqixInMemoryVectorStore` (Accelerate `vDSP`), and `TarqixSQLiteVectorStore` (SQLite + FTS5 + RRF hybrid search).
+- **`TarqixSQLiteVec`**: `TarqixSQLiteVecStore` backed by `SQLiteVecStore` (`SQLiteVecKit`).
+- **`TarqixModelManager`**: `TarqixModelDescriptor`, `TarqixModelFormat`, and bounded loaded-model cache.
+- **`TarqixMLX`**: `TarqixMLXProvider` backed by `mlx-swift-lm`, `swift-huggingface`, and `swift-transformers`.
+- **`TarqixEvaluations`**: `TarqixEvaluationMetrics` (Recall@K, Precision@K, MRR) and `TarqixRetrievalEvalCase`.
+
+## [0.9.0] - 2026-12-09
+
+### Added
+- **CI/CD**: `.github/workflows/ci.yml` for automated `swift test` and `Examples/TarqixAI` builds.
+- **Release & Security Docs**: `SECURITY.md`, `docs/INTEGRATION_GUIDE.md`, `docs/KNOWN_LIMITATIONS.md`, and `docs/VALIDATION_REPORT.md`.
+
+## [0.8.0] - 2026-12-09
+
+### Added
+- **Documentation & Diagrams**: Full integration guide and end-to-end demonstrations in `README.md` and `docs/INTEGRATION_GUIDE.md` with Mermaid architecture and execution flow diagrams.
+
+## [0.7.0] - 2026-12-09
+
+### Added
+- **`TarqixMemory`**: `TarqixMemoryRole`, `TarqixMemoryEntry`, `TarqixRetentionPolicy`, `TarqixMemoryStore` protocol, and `TarqixInMemoryStore` (`actor`) supporting session isolation, context trimming, JSON export, and deletion.
+- **Tests**: Added `TarqixMemoryTests` (26 total passing tests across 9 suites).
+
+## [0.6.0] - 2026-12-09
+
+### Added
+- **`TarqixUI`**: Optional SwiftUI module with `TarqixTheme`, `TarqixOrbView`, `TarqixProviderStatusView`, and `TarqixExecutionCard`.
+- **`Examples/TarqixAI`**: Updated reference SwiftUI application to use `TarqixUI` components.
+
+## [0.5.0] - 2026-12-09
+
+### Added
+- **`TarqixVoice`**: `TarqixVoiceState`, `TarqixVoiceError`, `TarqixSpeechRecognizer`, `TarqixSpeechSynthesizer`, and `TarqixVoiceController` (`actor`) for safe voice lifecycle management, concurrent session prevention, and cancellation.
+- **Tests**: Added `TarqixVoiceTests` (24 total passing tests across 8 suites).
+
+## [0.4.0] - 2026-12-09
+
+### Added
+- **Optional Provider Modules**:
+  - `TarqixFoundationModels`: Availability-aware Apple on-device Foundation Models adapter (`TarqixFoundationModelProvider`).
+  - `TarqixGemini`: Configurable Google Gemini adapter (`TarqixGeminiProvider`).
+  - `TarqixOpenAI`: Configurable OpenAI adapter (`TarqixOpenAIProvider`).
+  - `TarqixAnthropic`: Configurable Anthropic Claude adapter (`TarqixAnthropicProvider`).
+- **Tests**: Added `TarqixProviderTests` (21 total passing tests across 7 suites).
+
+## [0.3.0] - 2026-12-09
+
+### Added
+- **`TarqixAgents`**: `TarqixExecutionStep`, `TarqixExecutionPlan`, `TarqixConfirmationRequest`, and `TarqixOrchestrator` (`actor`) for bounded multi-step execution, confirmation pauses, and `confirmAndResume(planID:)`.
+- **`TarqixKit` Integration**: Wired `TarqixPromptRefiner` and `TarqixOrchestrator` into `TarqixAgent.execute` for single- and multi-intent orchestration.
+- **Tests**: Added `TarqixAgentsTests` (18 total passing tests across 6 suites).
+
+## [0.2.0] - 2026-12-09
+
+### Added
+- **`TarqixPrompt`**: `TarqixPromptContext` (injectable locale, calendar, timezone, clock, vocabulary), `TarqixPromptSegment`, `TarqixPromptResult`, and `TarqixPromptRefiner` for offline normalization, multi-intent segmentation, negation detection, date/time extraction, quantity extraction, and ambiguity detection.
+- **Tests**: Added `TarqixPromptTests`.
+
+## [0.1.0] - 2026-12-09
+
+### Added
+- **Root Swift Package (`Package.swift`)** with Swift 6 (`ApproachableConcurrency`), iOS 17+, and macOS 14+ support.
+- **`TarqixCore`**: `TarqixError`, `TarqixExecutionState`, `TarqixRoutingPolicy`, `TarqixConfiguration`, `TarqixIntent`, `TarqixRequest`, `TarqixToolCallResult`, `TarqixResponse`, `TarqixExecutionEvent`, and `TarqixProvider`.
+- **`TarqixTools`**: `TarqixTool<Input, Output>`, `TarqixAnyTool`, `TarqixToolRegistry` (`actor`), `TarqixToolSideEffect`, `TarqixToolConfirmationPolicy`, and `TarqixToolPermissionEvaluator`.
+- **`TarqixLocal`**: `TarqixLocalProvider` (`actor`) and configurable `TarqixLocalIntentRule`s for deterministic offline-first intent recognition.
+- **`TarqixKit`**: `TarqixAgent` (`actor`) public facade supporting `register`, `registerIntentRule`, `execute`, and `stream`.
+- **`Examples/TarqixAI`**: Standalone SwiftUI reference application consuming `TarqixKit` via SPM.
+- **Automated Tests**: 12 Swift Testing tests across `TarqixCoreTests`, `TarqixToolsTests`, `TarqixLocalTests`, and `TarqixKitTests`.
+- **Licensing & Branding**: AGPL-3.0-only headers, TARQIX logo SVG, and brand artwork.

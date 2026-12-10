@@ -1,0 +1,21 @@
+name: TARQIX CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout Repository (SHA-256 compatible)
+        run: |
+          git clone --branch "${GITHUB_REF_NAME:-main}" "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" .
+      - name: Swift Version
+        run: swift --version
+      - name: Build & Test TarqixKit
+        run: swift test
+      - name: Build TarqixAI Reference App
+        run: swift build --package-path Examples/TarqixAI
