@@ -1,8 +1,10 @@
 //
+// TarqixToolRegistry.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
@@ -31,12 +33,12 @@ public actor TarqixToolRegistry {
 
     /// Returns a registered tool by name, if present.
     public func tool(named name: String) -> TarqixAnyTool? {
-        tools[name]
+        tools[name]?.descriptor
     }
 
     /// Returns all registered tools sorted by name.
     public func allTools() -> [TarqixAnyTool] {
-        tools.values.sorted { $0.name < $1.name }
+        tools.values.map(\.descriptor).sorted { $0.name < $1.name }
     }
 
     /// Executes a registered tool with JSON-encoded arguments after validating permissions.
@@ -44,6 +46,21 @@ public actor TarqixToolRegistry {
         toolName: String,
         arguments: [String: String],
         permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll
+    ) async throws -> TarqixToolCallResult {
+        try await dispatch(toolName: toolName, arguments: arguments, permissionEvaluator: permissionEvaluator) { tool in
+            guard !tool.requiresConfirmation else {
+                throw TarqixError.confirmationRequired(toolName: toolName, summary: "Confirm execution of '\(toolName)'")
+            }
+            return nil
+        }
+    }
+
+    /// The package dispatcher binds host approval to an immutable registration snapshot.
+    package func dispatch(
+        toolName: String,
+        arguments: [String: String],
+        permissionEvaluator: TarqixToolPermissionEvaluator,
+        authorize: @Sendable (TarqixAnyTool) async throws -> TarqixToolCallResult?
     ) async throws -> TarqixToolCallResult {
         try Task.checkCancellation()
 
@@ -72,9 +89,27 @@ public actor TarqixToolRegistry {
             )
         }
 
+        try Task.checkCancellation()
+        // Decode before reserving an idempotency key or asking the host for approval.
+        let invocation = try tool.prepare(JSONEncoder().encode(arguments))
+        if let reconciled = try await authorize(tool.descriptor) { return reconciled }
+        try Task.checkCancellation()
+        guard tools[toolName]?.registrationID == tool.registrationID else {
+            throw TarqixError.toolNotFound(toolName)
+        }
         let start = ContinuousClock.now
-        let data = try JSONEncoder().encode(arguments)
-        let (outputJSON, summary) = try await tool.invoke(argumentsData: data)
+        let (outputJSON, summary) = try await withThrowingTaskGroup(of: (String, String).self) { group in
+            defer { group.cancelAll() }
+            group.addTask {
+                try Task.checkCancellation()
+                return try await invocation()
+            }
+            group.addTask {
+                try await Task.sleep(for: .seconds(tool.timeoutSeconds))
+                throw TarqixError.timeout(seconds: tool.timeoutSeconds)
+            }
+            return try await group.next()!
+        }
         let elapsed = start.duration(to: ContinuousClock.now)
         let ms = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) / 1_000_000_000_000_000.0

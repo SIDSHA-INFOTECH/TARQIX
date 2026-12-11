@@ -1,13 +1,16 @@
 //
+// TarqixOrchestrator.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
 import TarqixCore
 import TarqixTools
+import TarqixHarness
 
 /// A single planned step in an agentic execution plan.
 public struct TarqixExecutionStep: Sendable, Equatable, Identifiable {
@@ -40,15 +43,18 @@ public struct TarqixExecutionPlan: Sendable, Equatable, Identifiable {
     public let id: UUID
     public let steps: [TarqixExecutionStep]
     public let createdAt: Date
+    public let sessionID: String?
 
     public init(
         id: UUID = UUID(),
         steps: [TarqixExecutionStep],
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        sessionID: String? = nil
     ) {
         self.id = id
         self.steps = steps
         self.createdAt = createdAt
+        self.sessionID = sessionID
     }
 }
 
@@ -78,89 +84,155 @@ public struct TarqixConfirmationRequest: Sendable, Equatable {
     }
 }
 
-/// Executes `TarqixExecutionPlan`s with bounded steps, permission checks, and confirmation resumption.
+/// Executes immutable plans through per-request harnesses. Approval applies to exactly one
+/// step and one registration, even if the plan contains duplicate step identifiers.
 public actor TarqixOrchestrator {
+    private struct Action: Encodable {
+        let tool: String
+        let arguments: [String: String]
+        let confirmation: Bool
+        let effect: TarqixToolSideEffect
+    }
+
+    private struct PlanIdentity: Encodable {
+        let sessionID: String?
+        let actions: [Action]
+    }
+
+    private struct Pending {
+        let plan: TarqixExecutionPlan
+        let prior: [TarqixToolCallResult]
+        let registration: UUID
+        let request: TarqixConfirmationRequest
+    }
+
     private let registry: TarqixToolRegistry
     private let configuration: TarqixConfiguration
-    private var pendingConfirmations: [UUID: (plan: TarqixExecutionPlan, nextIndex: Int, priorResults: [TarqixToolCallResult], expiresAt: Date)] = [:]
+    private let journal: TarqixMutationJournal
+    private var pending: [UUID: Pending] = [:]
+    private var active = Set<UUID>()
 
-    public init(
-        registry: TarqixToolRegistry,
-        configuration: TarqixConfiguration = .offlineFirst
-    ) {
+    public init(registry: TarqixToolRegistry, configuration: TarqixConfiguration = .offlineFirst,
+                journal: TarqixMutationJournal = TarqixMutationJournal()) {
         self.registry = registry
         self.configuration = configuration
+        self.journal = journal
+    }
+
+    public func checkpoint(for planID: UUID) async throws -> TarqixExecutionCheckpoint? {
+        try await journal.checkpoint(for: planID)
+    }
+
+    public func confirmation(for planID: UUID) -> TarqixConfirmationRequest? {
+        guard let item = pending[planID], item.request.expiresAt > Date() else { return nil }
+        return item.request
     }
 
     public func execute(
         plan: TarqixExecutionPlan,
-        permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll
+        permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll,
+        emit: @escaping TarqixEventSink = { _ in }
     ) async throws -> [TarqixToolCallResult] {
-        try await executeFrom(
-            plan: plan,
-            startIndex: 0,
-            priorResults: [],
-            skipConfirmationForStepID: nil,
-            permissionEvaluator: permissionEvaluator
-        )
+        pending = pending.filter { $0.value.request.expiresAt > Date() }
+        guard pending[plan.id] == nil else { throw TarqixError.invalidInput("Plan is awaiting confirmation.") }
+        return try await executeFrom(plan, approved: nil, permissionEvaluator: permissionEvaluator, emit: emit)
+    }
+
+    /// Prefer this overload for UI callbacks. A stale confirmation cannot approve a later
+    /// step or another request reusing the same plan ID.
+    public func confirmAndResume(
+        _ confirmation: TarqixConfirmationRequest,
+        permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll,
+        emit: @escaping TarqixEventSink = { _ in }
+    ) async throws -> [TarqixToolCallResult] {
+        guard pending[confirmation.planID]?.request == confirmation else {
+            throw TarqixError.confirmationExpired(toolName: confirmation.toolName)
+        }
+        return try await confirmAndResume(planID: confirmation.planID, permissionEvaluator: permissionEvaluator, emit: emit)
     }
 
     public func confirmAndResume(
         planID: UUID,
-        permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll
+        permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll,
+        emit: @escaping TarqixEventSink = { _ in }
     ) async throws -> [TarqixToolCallResult] {
-        guard let pending = pendingConfirmations.removeValue(forKey: planID) else {
+        guard !active.contains(planID), let item = pending.removeValue(forKey: planID) else {
             throw TarqixError.confirmationExpired(toolName: "plan:\(planID.uuidString)")
         }
-
-        guard Date() <= pending.expiresAt else {
-            let toolName = pending.plan.steps[pending.nextIndex].toolName
-            throw TarqixError.confirmationExpired(toolName: toolName)
-        }
-
-        let stepID = pending.plan.steps[pending.nextIndex].id
-        return try await executeFrom(
-            plan: pending.plan,
-            startIndex: pending.nextIndex,
-            priorResults: pending.priorResults,
-            skipConfirmationForStepID: stepID,
-            permissionEvaluator: permissionEvaluator
-        )
+        return try await executeFrom(item.plan, approved: item, permissionEvaluator: permissionEvaluator, emit: emit)
     }
 
-    private func executeFrom(
-        plan: TarqixExecutionPlan,
-        startIndex: Int,
-        priorResults: [TarqixToolCallResult],
-        skipConfirmationForStepID: UUID?,
-        permissionEvaluator: TarqixToolPermissionEvaluator
-    ) async throws -> [TarqixToolCallResult] {
-        guard plan.steps.count <= configuration.maxExecutionSteps else {
-            throw TarqixError.invalidInput("Execution plan exceeds maxExecutionSteps (\(configuration.maxExecutionSteps)).")
-        }
-
-        var results = priorResults
-        for index in startIndex..<plan.steps.count {
-            try Task.checkCancellation()
-            let step = plan.steps[index]
-
-            if step.requiresConfirmation && step.id != skipConfirmationForStepID {
-                let expiresAt = Date().addingTimeInterval(300)
-                pendingConfirmations[plan.id] = (plan, index, results, expiresAt)
-                throw TarqixError.confirmationRequired(
-                    toolName: step.toolName,
-                    summary: "Confirm execution of '\(step.toolName)'"
-                )
+    private func approval(for plan: TarqixExecutionPlan, tool: TarqixAnyTool,
+                          history: [TarqixToolCallResult], approved: Pending?) throws -> Bool {
+        let step = plan.steps[history.count]
+        if let approved, history.count == approved.prior.count {
+            guard approved.registration == tool.registrationID, approved.request.expiresAt > Date() else {
+                throw TarqixError.confirmationExpired(toolName: tool.name)
             }
-
-            let result = try await registry.execute(
-                toolName: step.toolName,
-                arguments: step.arguments,
-                permissionEvaluator: permissionEvaluator
-            )
-            results.append(result)
+            return true
         }
+        guard step.requiresConfirmation || tool.requiresConfirmation else { return false }
+        let request = TarqixConfirmationRequest(planID: plan.id, stepID: step.id, toolName: tool.name,
+            arguments: step.arguments, summary: "Confirm execution of '\(tool.name)'", expiresAt: Date().addingTimeInterval(300))
+        pending[plan.id] = Pending(plan: plan, prior: history, registration: tool.registrationID, request: request)
+        throw TarqixError.confirmationRequired(toolName: tool.name, summary: request.summary)
+    }
 
-        return results
+    private func executeFrom(_ plan: TarqixExecutionPlan, approved: Pending?,
+                             permissionEvaluator: TarqixToolPermissionEvaluator,
+                             emit: @escaping TarqixEventSink) async throws -> [TarqixToolCallResult] {
+        guard plan.steps.count <= configuration.maxExecutionSteps, plan.steps.count <= configuration.maxToolCalls else {
+            throw TarqixError.invalidInput("Execution plan exceeds the configured step or tool call budget.")
+        }
+        guard active.insert(plan.id).inserted else { throw TarqixError.invalidInput("Plan already executing.") }
+        defer { active.remove(plan.id) }
+        let budget = TarqixHarnessBudget(maxReasoningIterations: plan.steps.count + 1,
+                                        maxExecutionSteps: configuration.maxExecutionSteps,
+                                        maxToolCalls: configuration.maxToolCalls, maxRetries: 0,
+                                        maxDurationSeconds: configuration.defaultTimeoutSeconds)
+        let engine = TarqixHarnessEngine(registry: registry, budget: budget,
+                                         routingPolicy: configuration.routingPolicy, journal: journal)
+        var actions: [Action] = []
+        for step in plan.steps {
+            guard let registered = await registry.tool(named: step.toolName) else {
+                throw TarqixError.toolNotFound(step.toolName)
+            }
+            actions.append(Action(tool: step.toolName, arguments: step.arguments,
+                                  confirmation: step.requiresConfirmation || registered.requiresConfirmation,
+                                  effect: registered.sideEffect))
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let fingerprintInput = try encoder.encode(PlanIdentity(sessionID: plan.sessionID, actions: actions))
+        let initialCount = approved?.prior.count ?? 0
+        try await journal.save(requestID: plan.id, plan: fingerprintInput, state: .validating, completedSteps: initialCount)
+        do {
+            let result = try await engine.execute(
+                requestID: plan.id, priorResults: approved?.prior ?? [],
+                permissionEvaluator: permissionEvaluator, emit: emit,
+                approve: { [actions] tool, history in
+                    let action = actions[history.count]
+                    guard action.effect == tool.sideEffect,
+                          action.confirmation == (tool.requiresConfirmation || plan.steps[history.count].requiresConfirmation) else {
+                        throw TarqixError.invalidInput("Registered tool policy changed during execution.")
+                    }
+                    return try await self.approval(for: plan, tool: tool, history: history, approved: approved)
+                }
+            ) { [journal] _, history, _ in
+                guard history.count < plan.steps.count else { return .complete("") }
+                try await journal.save(requestID: plan.id, plan: fingerprintInput,
+                                       state: .executing, completedSteps: history.count)
+                let step = plan.steps[history.count]
+                return .invokeTool(toolName: step.toolName, arguments: step.arguments)
+            }
+            try await journal.save(requestID: plan.id, plan: fingerprintInput,
+                                   state: .completed, completedSteps: result.toolResults.count)
+            return result.toolResults
+        } catch {
+            let state = await engine.state
+            let cursor = try await journal.checkpoint(for: plan.id)?.completedSteps ?? initialCount
+            try await journal.save(requestID: plan.id, plan: fingerprintInput, state: state, completedSteps: cursor)
+            throw error
+        }
     }
 }

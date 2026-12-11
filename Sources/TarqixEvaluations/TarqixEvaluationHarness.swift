@@ -1,8 +1,10 @@
 //
+// TarqixEvaluationHarness.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
@@ -57,7 +59,7 @@ public enum TarqixEvaluationMetrics {
             let hits = retrieved.filter { expected.contains($0) }
 
             let recall = expected.isEmpty ? 1.0 : Double(Set(hits).count) / Double(expected.count)
-            let precision = retrieved.isEmpty ? 0.0 : Double(hits.count) / Double(retrieved.count)
+            let precision = retrieved.isEmpty ? 0.0 : Double(Set(hits).count) / Double(retrieved.count)
             totalRecall += recall
             totalPrecision += precision
 

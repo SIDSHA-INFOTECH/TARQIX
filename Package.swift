@@ -1,5 +1,12 @@
 // swift-tools-version: 6.0
-// The swift-tools-version declares the minimum version of Swift required to build this package.
+//
+// Package.swift
+//
+//  TARQIX — Think. Reason. Execute.
+//  Author: Sidharth Shah
+//  Copyright © 2026 SidSha InfoTech. All rights reserved.
+//  SPDX-License-Identifier: GPL-3.0-only
+//
 
 import PackageDescription
 
@@ -75,10 +82,6 @@ let package = Package(
             targets: ["TarqixModelManager"]
         ),
         .library(
-            name: "TarqixMLX",
-            targets: ["TarqixMLX"]
-        ),
-        .library(
             name: "TarqixSQLiteVec",
             targets: ["TarqixSQLiteVec"]
         ),
@@ -88,10 +91,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        .package(url: "https://github.com/ml-explore/mlx-swift-lm", .upToNextMinor(from: "3.32.3")),
-        .package(url: "https://github.com/huggingface/swift-huggingface", from: "0.9.0"),
-        .package(url: "https://github.com/huggingface/swift-transformers", from: "1.3.0"),
-        .package(url: "https://github.com/carlosypunto/SQLiteVecKit.git", branch: "main")
+        .package(url: "https://github.com/carlosypunto/SQLiteVecKit.git", revision: "07c446657c25a521ab88475fa1bb899b4d19f5eb")
     ],
     targets: [
         .target(
@@ -123,7 +123,7 @@ let package = Package(
         ),
         .target(
             name: "TarqixAgents",
-            dependencies: ["TarqixCore", "TarqixTools"],
+            dependencies: ["TarqixCore", "TarqixTools", "TarqixHarness"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
@@ -172,7 +172,7 @@ let package = Package(
         ),
         .target(
             name: "TarqixMemory",
-            dependencies: ["TarqixCore"],
+            dependencies: ["TarqixCore", "TarqixRAG"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
@@ -199,20 +199,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "TarqixMLX",
-            dependencies: [
-                "TarqixCore",
-                .product(name: "MLXLLM", package: "mlx-swift-lm"),
-                .product(name: "MLXLMCommon", package: "mlx-swift-lm"),
-                .product(name: "MLXHuggingFace", package: "mlx-swift-lm"),
-                .product(name: "HuggingFace", package: "swift-huggingface"),
-                .product(name: "Tokenizers", package: "swift-transformers"),
-            ],
-            swiftSettings: [
-                .enableUpcomingFeature("ApproachableConcurrency"),
-            ]
-        ),
-        .target(
             name: "TarqixSQLiteVec",
             dependencies: [
                 "TarqixCore",
@@ -232,7 +218,7 @@ let package = Package(
         ),
         .target(
             name: "TarqixKit",
-            dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal", "TarqixPrompt", "TarqixAgents"],
+            dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal", "TarqixPrompt", "TarqixAgents", "TarqixHarness", "TarqixRAG"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
@@ -295,7 +281,7 @@ let package = Package(
         ),
         .testTarget(
             name: "TarqixRAGTests",
-            dependencies: ["TarqixRAG", "TarqixCore"],
+            dependencies: ["TarqixRAG", "TarqixCore", "TarqixSQLiteVec"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
@@ -329,7 +315,7 @@ let package = Package(
         ),
         .testTarget(
             name: "TarqixKitTests",
-            dependencies: ["TarqixKit", "TarqixCore", "TarqixTools", "TarqixLocal"],
+            dependencies: ["TarqixKit", "TarqixCore", "TarqixTools", "TarqixLocal", "TarqixRAG"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]

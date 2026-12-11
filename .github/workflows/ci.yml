@@ -10,10 +10,15 @@ jobs:
   build-and-test:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - name: Swift Version
         run: swift --version
+      - name: Git object format
+        run: git rev-parse --show-object-format
       - name: Build & Test TarqixKit
-        run: xcodebuild test -scheme TarqixKit-Package -destination 'platform=macOS'
+        run: swift test
       - name: Build TarqixAI Reference App
         run: swift build --package-path Examples/TarqixAI

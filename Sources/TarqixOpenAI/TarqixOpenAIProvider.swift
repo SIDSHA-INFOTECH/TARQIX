@@ -1,26 +1,23 @@
 //
+// TarqixOpenAIProvider.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
 import TarqixCore
 
 /// Optional OpenAI cloud provider adapter.
-public struct TarqixOpenAIProvider: TarqixProvider, Sendable {
+public struct TarqixOpenAIProvider: TarqixGenerationProvider, Sendable {
     public let id: String = "tarqix.cloud.openai"
     public let model: String
     public let endpoint: URL
     private let apiKeyProvider: @Sendable () async -> String?
 
-    public let capabilities = TarqixProviderCapabilities(
-        supportsStreaming: true,
-        supportsToolCalling: true,
-        supportsStructuredOutput: true,
-        isOfflineCapable: false
-    )
+    public let capabilities = TarqixProviderCapabilities()
 
     public init(
         model: String = "gpt-4o-mini",
@@ -35,5 +32,24 @@ public struct TarqixOpenAIProvider: TarqixProvider, Sendable {
     public func isAvailable() async -> Bool {
         guard let key = await apiKeyProvider() else { return false }
         return !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    public func generate(prompt: String) async throws -> String {
+        try Task.checkCancellation()
+        guard let key = await apiKeyProvider()?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !key.isEmpty else { throw TarqixError.providerUnavailable(id) }
+        let body: [String: Any] = ["model": model, "messages": [["role": "user", "content": prompt]]]
+        let data = try await TarqixCloudTransport.post(
+            endpoint.appendingPathComponent("chat/completions"),
+            headers: ["Authorization": "Bearer \(key)"], body: JSONSerialization.data(withJSONObject: body)
+        )
+        return try Self.decode(data)
+    }
+
+    package static func decode(_ data: Data) throws -> String {
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let result = (json["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any], let text = result["content"] as? String,
+              !text.isEmpty else { throw TarqixError.invalidInput("Missing generated text") }
+        return text
     }
 }

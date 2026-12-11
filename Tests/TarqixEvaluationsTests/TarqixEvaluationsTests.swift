@@ -1,8 +1,10 @@
 //
+// TarqixEvaluationsTests.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Testing
@@ -40,4 +42,14 @@ struct TarqixEvaluationsTests {
         #expect(context.contains("[Retrieved Knowledge (Untrusted Data)]"))
         #expect(context.count <= 500)
     }
+}
+
+@Test func duplicateChunksConsumeRankSlotsWithoutExtraCredit() {
+    let report = TarqixEvaluationMetrics.evaluateRetrieval(
+        cases: [.init(query: "test", expectedDocumentIDs: ["a", "b"])],
+        retrievedIDsPerCase: [["x", "a", "a", "a"]]
+    )
+    #expect(report.recallAtK == 0.5)
+    #expect(report.precisionAtK == 0.25)
+    #expect(report.meanReciprocalRank == 0.5)
 }

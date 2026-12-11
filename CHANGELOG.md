@@ -5,15 +5,25 @@ All notable changes to **TARQIX / TarqixKit** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.10.0-dev] - 2026-12-11 (branch: feat/m3-persistent-hybrid-rag)
+## [0.10.0-dev] - 2026-12-11 (branch: codex/tarqix-implementation)
 
 ### Added
 - **`TarqixHarness`**: `TarqixHarnessEngine`, `TarqixHarnessBudget`, `TarqixHarnessDecision`, `TarqixContextManager`, and `TarqixSkill`.
 - **`TarqixRAG`**: `TarqixRAGEngine`, `TarqixNaturalLanguageEmbeddingProvider`, `TarqixCoreMLEmbeddingProvider`, `TarqixInMemoryVectorStore` (Accelerate `vDSP`), and `TarqixSQLiteVectorStore` (SQLite + FTS5 + RRF hybrid search).
 - **`TarqixSQLiteVec`**: `TarqixSQLiteVecStore` backed by `SQLiteVecStore` (`SQLiteVecKit`).
 - **`TarqixModelManager`**: `TarqixModelDescriptor`, `TarqixModelFormat`, and bounded loaded-model cache.
-- **`TarqixMLX`**: `TarqixMLXProvider` backed by `mlx-swift-lm`, `swift-huggingface`, and `swift-transformers`.
+- **`TarqixMLX`**: Optional standalone package in `Packages/TarqixMLX`, with local-only MLX generation and embedding providers backed by `mlx-swift-lm` and `swift-transformers`.
 - **`TarqixEvaluations`**: `TarqixEvaluationMetrics` (Recall@K, Precision@K, MRR) and `TarqixRetrievalEvalCase`.
+- **Runtime security**: confirmation enforcement in the harness, mutation journaling with host reconciliation, scoped namespace persistence, cancellation, live execution events, and permission-revocation coverage.
+- **Native integrations**: Core ML tensor validation, on-device Speech/AVFoundation service, durable file memory, model lifecycle management, and real sqlite-vec storage.
+- **CI**: standard `actions/checkout@v4` and root-package testing without the Swift 6.1.2-incompatible MLX dependency graph.
+
+### Validation
+- Root build and 59 Swift tests pass on Swift 6.4.2 and Xcode 27.2.
+- Reference app builds for macOS and generic iOS Simulator.
+- Real Qwen3 MLX generation and bge-micro-v2 MLX embeddings pass through the Xcode Metal test bundle.
+- Retrieval benchmarks cover 100, 1,000 and 10,000 synthetic records.
+- llama.cpp/GGUF remains `APPROVED_DEFERRED` for v1.
 
 ## [0.9.0] - 2026-12-09
 
@@ -77,4 +87,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`TarqixKit`**: `TarqixAgent` (`actor`) public facade supporting `register`, `registerIntentRule`, `execute`, and `stream`.
 - **`Examples/TarqixAI`**: Standalone SwiftUI reference application consuming `TarqixKit` via SPM.
 - **Automated Tests**: 12 Swift Testing tests across `TarqixCoreTests`, `TarqixToolsTests`, `TarqixLocalTests`, and `TarqixKitTests`.
-- **Licensing & Branding**: AGPL-3.0-only headers, TARQIX logo SVG, and brand artwork.
+- **Licensing & Branding**: GPL-3.0-only headers, TARQIX logo SVG, and brand artwork.

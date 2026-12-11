@@ -1,10 +1,10 @@
 # TARQIX — Features & Roadmap
 
-## In Progress on `feat/m3-persistent-hybrid-rag`
+## Current implementation on `codex/tarqix-implementation`
 - **Runtime Agent Harness (`TarqixHarness`)**: `TarqixHarnessEngine`, `TarqixHarnessBudget`, `TarqixHarnessDecision`, and repeated-action loop detection.
 - **Native & Persistent RAG (`TarqixRAG`)**: `TarqixRAGEngine`, `TarqixNaturalLanguageEmbeddingProvider`, `TarqixCoreMLEmbeddingProvider`, `TarqixInMemoryVectorStore` (Accelerate `vDSP`), and `TarqixSQLiteVectorStore` (SQLite + FTS5 + RRF hybrid search).
 - **Model Lifecycle (`TarqixModelManager`)**: `TarqixModelDescriptor`, `TarqixModelFormat`, and bounded loaded-model cache.
-- **External SPM Dependencies**: `mlx-swift-lm`, `llama.cpp`, and `SQLiteVecKit` added to `Package.swift`.
+- **External SPM Dependencies**: `SQLiteVecKit` is pinned in the root package. `mlx-swift-lm` is consumed by the optional `Packages/TarqixMLX` package. llama.cpp remains deferred.
 
 ## Available in v0.7.0 (Memory & Context)
 - **Replaceable Memory (`TarqixMemory`)**: `TarqixMemoryStore` protocol, `TarqixRetentionPolicy`, and `TarqixInMemoryStore` (`actor`) with multi-session isolation, trimming, export, and deletion.

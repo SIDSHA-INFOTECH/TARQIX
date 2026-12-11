@@ -1,8 +1,10 @@
 //
+// TarqixModelManagerTests.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
@@ -48,5 +50,40 @@ struct TarqixModelManagerTests {
 
         await manager.unload("local.gguf")
         #expect(await manager.loadedIDs().isEmpty)
+    }
+}
+
+private actor RuntimeProbe: TarqixModelRuntime {
+    var active = false
+    func load() { active = true }
+    func unload() { active = false }
+}
+
+@Test func managedResourcesAndRegistry() async throws {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: file) }
+    let manager = TarqixModelManager()
+    for id in ["a", "b"] {
+        await manager.register(.init(id: id, name: id, format: .mlx, revision: "abc",
+                                     license: "MIT", estimatedMemoryMB: 10, localURL: file))
+    }
+    try await manager.save(to: file)
+    let restored = try TarqixModelManager(restoring: file)
+    let a = RuntimeProbe(), b = RuntimeProbe()
+    try await restored.load("a", runtime: a)
+    #expect(await a.active)
+    try await restored.load("b", runtime: b)
+    #expect(await !a.active)
+    #expect(await b.active)
+    await restored.handleMemoryPressure()
+    #expect(await !b.active)
+    #expect(await restored.loadedIDs().isEmpty)
+}
+
+@Test func localOnlyRefusesAuthorizedDownload() async throws {
+    let url = try #require(URL(string: "https://example.invalid/model"))
+    await #expect(throws: TarqixError.permissionDenied(toolName: "download", reason: "Asset not authorized")) {
+        try await TarqixAssetInstaller.download(from: url, to: FileManager.default.temporaryDirectory,
+            sha256: String(repeating: "0", count: 64), bytes: 10, authorized: true)
     }
 }

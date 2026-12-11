@@ -1,8 +1,10 @@
 //
+// TarqixMemoryTests.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
@@ -39,4 +41,18 @@ struct TarqixMemoryTests {
         let remaining = try await store.entries(for: "s1")
         #expect(remaining.isEmpty)
     }
+}
+
+@Test func persistentMemoryRespectsRetentionAndAuthorization() async throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: url) }
+    let store = try TarqixFileMemoryStore(file: url, policy: .init(maxEntriesPerSession: 1)) { $0 == "a" }
+    for message in ["first", "second"] {
+        try await store.append(.init(sessionID: "a", role: .user, content: message))
+    }
+    let reopened = try TarqixFileMemoryStore(file: url) { $0 == "a" }
+    #expect(try await reopened.entries(for: "a").map(\.content) == ["second"])
+    await #expect(throws: (any Error).self) { try await reopened.export(sessionID: "b") }
+    try await reopened.clear(sessionID: "a")
+    #expect(try await store.entries(for: "a").isEmpty)
 }

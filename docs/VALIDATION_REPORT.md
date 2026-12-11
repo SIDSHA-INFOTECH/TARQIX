@@ -1,21 +1,57 @@
-# Validation Report (v0.9.0)
+# TARQIX validation report — 2026-12-11
 
 ## Environment
-- **Swift**: 6.4.2 (`swiftlang-6.4.2.1.9`)
-- **Xcode**: 27.2 (`27B52`)
-- **Platform**: `arm64-apple-macosx`
 
-## Automated Test Results (`swift test`)
-- **TarqixCoreTests**: 2 passed, 0 failed
-- **TarqixToolsTests**: 5 passed, 0 failed
-- **TarqixLocalTests**: 2 passed, 0 failed
-- **TarqixPromptTests**: 4 passed, 0 failed
-- **TarqixAgentsTests**: 2 passed, 0 failed
-- **TarqixProviderTests**: 3 passed, 0 failed
-- **TarqixVoiceTests**: 3 passed, 0 failed
-- **TarqixMemoryTests**: 2 passed, 0 failed
-- **TarqixKitTests**: 3 passed, 0 failed
-- **Total**: **26 passed, 0 failed**
+- Swift 6.4.2
+- Xcode 27.2 (27B52)
+- arm64 macOS development host
+- iOS Simulator SDK available
 
-## Reference App Build (`swift build --package-path Examples/TarqixAI`)
-- **Result**: Passed
+## Baseline and CI
+
+The unchanged `main` commit `b92958e` built successfully in an isolated checkout. Historical GitHub run `48634041274` failed during dependency resolution on Swift 6.1.2 because `mlx-swift-lm` 3.32.3 requires Swift tools 6.2.0. This was a dependency/toolchain mismatch, not a SHA-1 versus SHA-256 repository issue. The root package now excludes MLX and CI uses standard `actions/checkout@v4` with `swift test`.
+
+## Build and tests
+
+- Root `swift build`: passed.
+- Root `swift test`: 59 tests passed.
+- `TarqixVoice` target: passed under Swift 6 strict concurrency.
+- `swift build --package-path Examples/TarqixAI`: passed.
+- Generic iOS Simulator reference-app build: passed.
+- Separate `Packages/TarqixMLX` Xcode Metal build: passed.
+
+## Security and runtime coverage
+
+Confirmation enforcement, permission revocation between steps, local-only external-mutation denial, cancellation, durable recovery, live execution events, mutation journaling, namespace isolation, scoped deletion, source validation, and duplicate-mutation protection passed their focused tests.
+
+## Retrieval and storage
+
+Real sqlite-vec, FTS5, atomic replacement, reopen, migration, metadata filtering, namespace collision, hybrid ranking, and stale-deletion tests passed.
+
+Release benchmark results use synthetic 64-dimensional vectors on this development Mac.
+
+| Backend | Records | Indexing rate | Retrieval p50 | Retrieval p95 |
+|---|---:|---:|---:|---:|
+| Native SQLite | 100 | 43,419 docs/s | 0.168 ms | 0.218 ms |
+| sqlite-vec | 100 | 27,662 docs/s | 0.235 ms | 0.266 ms |
+| Native SQLite | 1,000 | 67,648 docs/s | 1.948 ms | 2.478 ms |
+| sqlite-vec | 1,000 | 50,070 docs/s | 4.016 ms | 4.714 ms |
+| Native SQLite | 10,000 | 59,355 docs/s | 22.534 ms | 23.895 ms |
+| sqlite-vec | 10,000 | 47,433 docs/s | 51.293 ms | 60.395 ms |
+
+NaturalLanguage embedding measured p50 3.711 ms and p95 4.006 ms per embedding. Accelerate vector lookup measured p50 0.232 ms and p95 0.248 ms for the 100-document probe.
+
+## MLX and Core ML
+
+The optional MLX package uses explicit local model directories and never downloads assets. Qwen3-0.6B-4bit generation passed an explicit arithmetic prompt. The warm run loaded in 0.654 seconds, produced its first chunk in 0.398 seconds, and generated 14 tokens in 0.217 seconds. Output formatting remains model-dependent.
+
+The authorized TaylorAI/bge-micro-v2 asset was verified at 34,785,664 bytes with 384 dimensions. Its real embedding test passed with distinct normalized vectors through the built Metal XCTest bundle. The compiled Core ML lookup test also passed.
+
+## Known open gates
+
+- Physical-device validation is unavailable in this environment.
+- Broader grounded-generation quality and cloud-provider integration remain unverified.
+- 50,000-record, memory, and binary-size benchmarks remain open.
+- Foundation Models runtime validation requires compatible hardware and OS support.
+- llama.cpp/GGUF is `APPROVED_DEFERRED` and excluded from v1 acceptance.
+- Third-party notices and host distribution compatibility require final release review.

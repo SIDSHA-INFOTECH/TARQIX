@@ -6,7 +6,7 @@
 
 **TarqixKit** is a modular, privacy-first, offline-capable, provider-independent Agentic AI SDK for Swift 6, accompanied by the **TARQIX AI** reference application.
 
-Developed by **SidSha InfoTech** · Licensed under **AGPL-3.0-only**.
+Developed by **SidSha InfoTech** · Licensed under **GPL-3.0-only**.
 
 ---
 
@@ -57,7 +57,6 @@ Link the products you need in your target:
         .product(name: "TarqixRAG", package: "TARQIX"),
         .product(name: "TarqixSQLiteVec", package: "TARQIX"),
         .product(name: "TarqixModelManager", package: "TARQIX"),
-        .product(name: "TarqixMLX", package: "TARQIX"),
         .product(name: "TarqixEvaluations", package: "TARQIX"),
         .product(name: "TarqixUI", package: "TARQIX"),
         .product(name: "TarqixVoice", package: "TARQIX"),
@@ -194,3 +193,9 @@ try await voice.speak("Executed: \(transcript)")
 - [Validation Report](docs/VALIDATION_REPORT.md)
 - [Implementation Status](docs/IMPLEMENTATION_STATUS.md)
 - [Changelog](CHANGELOG.md)
+
+## Optional MLX package in the development checkout
+
+Add the local package at `Packages/TarqixMLX` in Xcode and link its `TarqixMLX` product. It uses the parent checkout for Core and RAG. Use Swift 6.3 or later and a Metal-capable Mac. Supply an installed model folder explicitly. The provider does not download weights.
+
+From that package directory, run `xcodebuild test -scheme TarqixMLX -destination 'platform=macOS'`. The real generation test requires the test process environment variable `TARQIX_MLX_DIRECTORY`. For the embedding test supply `TARQIX_EMBEDDER_DIRECTORY` and `TARQIX_EMBEDDER_DIMENSIONS`. A skipped model test provides no inference evidence.

@@ -1,8 +1,10 @@
 //
+// TarqixKitTests.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Testing
@@ -101,5 +103,150 @@ struct TarqixKitTests {
         await #expect(throws: TarqixError.invalidInput("Input cannot be empty.")) {
             try await agent.execute("   ")
         }
+    }
+}
+
+import TarqixRAG
+
+private struct FixtureEmbedding: TarqixEmbeddingProvider {
+    let modelID = "fixture"
+    let dimensions = 2
+    func isAvailable() async -> Bool { true }
+    func embed(_ text: String) async throws -> [Float] { [1, 0] }
+}
+
+@Test func scopedExtractiveAnswer() async throws {
+    let index = TarqixRAGEngine(embeddingProvider: FixtureEmbedding())
+    try await index.index(.init(id: "a", namespace: "allowed", title: "A", content: "Public passage"))
+    try await index.index(.init(id: "a", namespace: "other", title: "B", content: "Private passage"))
+    let answer = try await TarqixAgent().answer("Question", in: index, namespace: "allowed")
+    #expect(answer == "Public passage\nSource: a#0")
+}
+
+import Foundation
+
+@Test func durableResumeRequiresReconciliationAndNewApproval() async throws {
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let store = MockTaskStore()
+    let request = TarqixRequest(input: "save private-value then send message")
+    let rules = ["save", "send"].map {
+        TarqixLocalIntentRule(intentName: $0, toolName: $0, prefixes: [$0 + " "], argumentKey: "title")
+    }
+    func makeAgent() async throws -> TarqixAgent {
+        let journal = TarqixMutationJournal(directory: directory) { id, step, name, args in
+            guard id == request.id, step == 0, name == "save", args["title"] == "private-value",
+                  await store.tasks == ["private-value"] else { return nil }
+            return TarqixToolCallResult(toolName: name, success: true, outputJSON: "{}", summary: "reconciled",
+                                         durationMilliseconds: 0)
+        }
+        let agent = TarqixAgent(localRules: rules, journal: journal)
+        for name in ["save", "send"] {
+            try await agent.register(TarqixTool(name: name, description: name,
+                                               confirmationPolicy: name == "send" ? .always : .none) {
+                (input: CreateTaskInput) async throws -> String in
+                await store.add(input.title)
+            })
+        }
+        return agent
+    }
+    let original = try await makeAgent()
+    let pause = TarqixError.confirmationRequired(toolName: "send", summary: "Confirm execution of 'send'")
+    await #expect(throws: pause) { try await original.execute(request) }
+    let agent = try await makeAgent()
+    let saved = try #require(try await agent.checkpoint(for: request.id))
+    #expect(saved.state == .awaitingConfirmation)
+    #expect(saved.completedSteps == 1)
+    #expect(await agent.confirmation(for: request.id) == nil)
+    await #expect(throws: TarqixError.self) {
+        try await agent.recover(TarqixRequest(id: request.id, input: "save different then send message"))
+    }
+    await #expect(throws: pause) { try await agent.recover(request) }
+    let results = try await agent.confirmAndResume(requestID: request.id)
+    #expect(results.map(\.summary).first == "reconciled")
+    #expect(await store.tasks == ["private-value", "message"])
+    #expect(try await agent.checkpoint(for: request.id)?.state == .completed)
+    await #expect(throws: TarqixError.self) { try await agent.confirmAndResume(requestID: request.id) }
+    for file in try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) {
+        #expect(try !Data(contentsOf: file).contains(Data("private-value".utf8)))
+    }
+}
+
+@Test func toolStartPrecedesHandlerCompletion() async throws {
+    let gate = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    defer { gate.continuation.finish() }
+    let agent = TarqixAgent(localRules: [
+        .init(intentName: "hold", toolName: "hold", prefixes: ["hold "], argumentKey: "title")
+    ])
+    try await agent.register(TarqixTool(name: "hold", description: "Wait", timeoutSeconds: 2) {
+        (input: CreateTaskInput) async throws -> String in
+        for await _ in gate.stream { return input.title }
+        throw CancellationError()
+    })
+    var started = false
+    var completed = false
+    for try await event in agent.stream("hold sample") {
+        switch event {
+        case .toolStarted("hold"):
+            started = true
+            gate.continuation.yield(())
+        case .toolCompleted:
+            #expect(started)
+            completed = true
+        default: break
+        }
+    }
+    #expect(completed)
+}
+
+@Test func policyRevocationBetweenStepsTakesEffectImmediately() async throws {
+    let agent = TarqixAgent(localRules: [
+        .init(intentName: "act", toolName: "act", prefixes: ["act "], argumentKey: "title")
+    ])
+    let store = MockTaskStore()
+    try await agent.register(TarqixTool(name: "act", description: "Act") { [weak agent] (input: CreateTaskInput) async throws -> String in
+        await agent?.setPermissionEvaluator(.denyAll)
+        return await store.add(input.title)
+    })
+    await #expect(throws: TarqixError.permissionDenied(toolName: "act", reason: "Host permission policy denied execution.")) {
+        try await agent.execute("act first then act second")
+    }
+    #expect(await store.tasks == ["first"])
+}
+
+@Test func aDelayedConfirmationCannotAuthorizeTheNextStep() async throws {
+    let store = MockTaskStore()
+    let agent = TarqixAgent(localRules: [
+        .init(intentName: "act", toolName: "act", prefixes: ["act "], argumentKey: "title")
+    ])
+    try await agent.register(TarqixTool(name: "act", description: "Act", confirmationPolicy: .always) {
+        (input: CreateTaskInput) async throws -> String in
+        await store.add(input.title)
+    })
+    let request = TarqixRequest(input: "act one then act two")
+    let pause = TarqixError.confirmationRequired(toolName: "act", summary: "Confirm execution of 'act'")
+    await #expect(throws: pause) { try await agent.execute(request) }
+    let first = try #require(await agent.confirmation(for: request.id))
+    await #expect(throws: pause) { try await agent.confirmAndResume(first) }
+    let second = try #require(await agent.confirmation(for: request.id))
+    await #expect(throws: TarqixError.confirmationExpired(toolName: "act")) {
+        try await agent.confirmAndResume(first)
+    }
+    #expect(await store.tasks == ["one"])
+    _ = try await agent.confirmAndResume(second)
+    #expect(await store.tasks == ["one", "two"])
+}
+
+@Test func discoveryNeverExposesAHiddenExecutionPath() async throws {
+    let agent = TarqixAgent(permissionEvaluator: .denyAll)
+    try await agent.register(TarqixTool(name: "protected", description: "Protected") {
+        (input: CreateTaskInput) async throws -> String in
+        Issue.record("Discovery bypassed permission evaluation")
+        return input.title
+    })
+    let descriptor = try #require(await agent.registeredTools().first)
+    let input = try JSONEncoder().encode(CreateTaskInput(title: "sample"))
+    await #expect(throws: TarqixError.permissionDenied(toolName: "protected", reason: "Invoke registered tools through the runtime.")) {
+        _ = try await descriptor.invoke(argumentsData: input)
     }
 }
