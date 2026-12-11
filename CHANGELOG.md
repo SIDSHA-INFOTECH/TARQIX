@@ -77,4 +77,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`TarqixKit`**: `TarqixAgent` (`actor`) public facade supporting `register`, `registerIntentRule`, `execute`, and `stream`.
 - **`Examples/TarqixAI`**: Standalone SwiftUI reference application consuming `TarqixKit` via SPM.
 - **Automated Tests**: 12 Swift Testing tests across `TarqixCoreTests`, `TarqixToolsTests`, `TarqixLocalTests`, and `TarqixKitTests`.
-- **Licensing & Branding**: AGPL-3.0-only headers, TARQIX logo SVG, and brand artwork.
+- **Licensing & Branding**: GPL-3.0-only headers, TARQIX logo SVG, and brand artwork.

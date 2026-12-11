@@ -1,11 +1,14 @@
 //
+// TarqixModelManager.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Foundation
+import CryptoKit
 import TarqixCore
 
 /// Supported local model formats.
@@ -50,12 +53,29 @@ public actor TarqixModelManager {
     private var registry: [String: TarqixModelDescriptor] = [:]
     private var loadedModelIDs: Set<String> = []
     public let maxLoadedModels: Int
+    private var runtimes: [String: any TarqixModelRuntime] = [:]
+    private var transitioning = false
+    private var pressureEpoch = UUID()
+
+    public init(restoring file: URL, maxLoadedModels: Int = 1) throws {
+        self.maxLoadedModels = max(1, maxLoadedModels)
+        guard file.isFileURL else { throw TarqixError.invalidInput("Registry must be local") }
+        for item in try JSONDecoder().decode([TarqixModelDescriptor].self, from: Data(contentsOf: file)) {
+            registry[item.id] = item
+        }
+    }
+
+    public func save(to file: URL) throws {
+        guard file.isFileURL else { throw TarqixError.invalidInput("Registry must be local") }
+        try JSONEncoder().encode(allModels()).write(to: file, options: [.atomic, .completeFileProtection])
+    }
 
     public init(maxLoadedModels: Int = 1) {
         self.maxLoadedModels = max(1, maxLoadedModels)
     }
 
     public func register(_ descriptor: TarqixModelDescriptor) {
+        guard !transitioning, runtimes[descriptor.id] == nil else { return }
         registry[descriptor.id] = descriptor
     }
 
@@ -70,12 +90,13 @@ public actor TarqixModelManager {
     public func isAvailable(_ id: String) -> Bool {
         guard let model = registry[id] else { return false }
         if model.format == .appleSystem { return true }
-        guard let url = model.localURL else { return false }
+        guard let url = model.localURL, url.isFileURL else { return false }
         return FileManager.default.fileExists(atPath: url.path)
     }
 
+    /// Compatibility bookkeeping for externally owned models. Use load(_:runtime:) for managed resources.
     public func markLoaded(_ id: String) throws {
-        guard isAvailable(id) else {
+        guard !transitioning, runtimes.isEmpty, isAvailable(id) else {
             throw TarqixError.providerUnavailable(id)
         }
         if loadedModelIDs.count >= maxLoadedModels && !loadedModelIDs.contains(id) {
@@ -84,11 +105,93 @@ public actor TarqixModelManager {
         loadedModelIDs.insert(id)
     }
 
-    public func unload(_ id: String) {
+    public func load(_ id: String, runtime: any TarqixModelRuntime) async throws {
+        guard !transitioning, isAvailable(id), registry[id]?.format != .gguf else {
+            throw TarqixError.providerUnavailable(id)
+        }
+        if runtimes[id] != nil { return }
+        transitioning = true
+        defer { transitioning = false }
+        let epoch = pressureEpoch
+        while loadedModelIDs.count >= maxLoadedModels, let victim = loadedModelIDs.sorted().first {
+            await release(victim)
+        }
+        do {
+            try Task.checkCancellation()
+            guard epoch == pressureEpoch else { throw CancellationError() }
+            try await runtime.load()
+            try Task.checkCancellation()
+            guard epoch == pressureEpoch else { throw CancellationError() }
+            runtimes[id] = runtime
+            loadedModelIDs.insert(id)
+        } catch {
+            await runtime.unload()
+            throw error
+        }
+    }
+
+    private func release(_ id: String) async {
         loadedModelIDs.remove(id)
+        await runtimes.removeValue(forKey: id)?.unload()
+    }
+
+    public func unload(_ id: String) async {
+        pressureEpoch = UUID()
+        await release(id)
+    }
+
+    public func handleMemoryPressure() async {
+        pressureEpoch = UUID()
+        for id in loadedModelIDs { await release(id) }
     }
 
     public func loadedIDs() -> Set<String> {
         loadedModelIDs
+    }
+}
+
+/// Installs one explicitly authorized file. The host supplies a trusted digest
+/// and byte count from its model manifest. Existing files are never replaced.
+public enum TarqixAssetInstaller {
+    public static func download(from source: URL, to destination: URL, sha256: String, bytes: Int,
+                                localOnly: Bool = true, authorized: Bool = false,
+                                progress: @Sendable (Int, Int) -> Void = { _, _ in }) async throws {
+        guard !localOnly, authorized, source.scheme == "https", source.host != nil,
+              source.user == nil, source.password == nil, destination.isFileURL, bytes > 0,
+              sha256.count == 64, sha256.allSatisfy(\.isHexDigit) else {
+            throw TarqixError.permissionDenied(toolName: "download", reason: "Asset not authorized")
+        }
+        let session = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (stream, response) = try await session.bytes(from: source)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+            throw TarqixError.providerUnavailable("Asset server")
+        }
+        let temp = destination.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+        try Data().write(to: temp, options: .withoutOverwriting)
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let file = try FileHandle(forWritingTo: temp)
+        defer { try? file.close() }
+        var hash = SHA256()
+        var block = Data()
+        var count = 0
+        for try await byte in stream {
+            guard count < bytes else { throw TarqixError.invalidInput("Oversized asset") }
+            block.append(byte)
+            count += 1
+            if block.count == 65536 || count == bytes {
+                try Task.checkCancellation()
+                try file.write(contentsOf: block)
+                hash.update(data: block)
+                block.removeAll(keepingCapacity: true)
+                progress(count, bytes)
+            }
+        }
+        guard count == bytes, hash.finalize().map({ String(format: "%02x", $0) }).joined() == sha256.lowercased() else {
+            throw TarqixError.invalidInput("Asset integrity check failed")
+        }
+        try file.close()
+        try Task.checkCancellation()
+        try FileManager.default.moveItem(at: temp, to: destination)
     }
 }

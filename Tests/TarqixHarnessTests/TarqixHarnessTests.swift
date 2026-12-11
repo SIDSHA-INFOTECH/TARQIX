@@ -1,8 +1,10 @@
 //
+// TarqixHarnessTests.swift
+//
 //  TARQIX — Think. Reason. Execute.
 //  Author: Sidharth Shah
 //  Copyright © 2026 SidSha InfoTech. All rights reserved.
-//  SPDX-License-Identifier: AGPL-3.0-only
+//  SPDX-License-Identifier: GPL-3.0-only
 //
 
 import Testing
@@ -58,4 +60,45 @@ struct TarqixHarnessTests {
             }
         }
     }
+}
+
+@Test func proposalCannotBypassConfirmation() async throws {
+    let registry = TarqixToolRegistry()
+    try await registry.register(TarqixTool(name: "erase", description: "Erase", sideEffect: .destructive,
+                                          confirmationPolicy: .destructiveOnly) { (input: PingInput) async throws -> PingOutput in
+        Issue.record("Unconfirmed handler executed")
+        return .init(pong: input.value)
+    })
+    let engine = TarqixHarnessEngine(registry: registry)
+    await #expect(throws: TarqixError.confirmationRequired(toolName: "erase", summary: "Confirm execution of 'erase'")) {
+        _ = try await engine.run { _, _ in .invokeTool(toolName: "erase", arguments: ["value": "1"]) }
+    }
+    #expect(await engine.state == .awaitingConfirmation)
+}
+
+@Test func localOnlyDeniesExternalMutation() async throws {
+    let registry = TarqixToolRegistry()
+    try await registry.register(TarqixTool(name: "external", description: "External", sideEffect: .externalMutation) {
+        (input: PingInput) async throws -> String in
+        Issue.record("Offline policy bypassed")
+        return input.value
+    })
+    let engine = TarqixHarnessEngine(registry: registry)
+    await #expect(throws: TarqixError.permissionDenied(toolName: "external", reason: "External mutation forbidden offline.")) {
+        _ = try await engine.run { _, _ in .invokeTool(toolName: "external", arguments: ["value": "x"]) }
+    }
+    #expect(await engine.state == .failed)
+}
+
+@Test func cancelledDecisionCannotDispatch() async throws {
+    let engine = TarqixHarnessEngine(registry: TarqixToolRegistry())
+    let task = Task {
+        try await engine.run { _, _ in
+            try await Task.sleep(for: .seconds(10))
+            return .complete("late")
+        }
+    }
+    task.cancel()
+    await #expect(throws: CancellationError.self) { _ = try await task.value }
+    #expect(await engine.state == .cancelled)
 }

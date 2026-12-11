@@ -1,59 +1,11 @@
-Product: TARQIX
-SDK: TarqixKit
+# TARQIX working checkpoint — 2026-12-11
 
-Current version: 0.10.0-dev (branch: feat/m3-persistent-hybrid-rag)
-Current milestone: M1–M10 (Harness, Native/SQLite RAG, SQLiteVec, ModelManager, MLX, Evaluations)
-Current implementation task: Committed on feat/m3-persistent-hybrid-rag
+Base main b92958e. Uncommitted continuation in this checkout. The prior 0.1 prompt checkpoint was obsolete. Follow IMPLEMENTATION_PLAN.md and REQUIREMENT_TRACEABILITY.md. No release operations authorized.
 
-Completed:
-- Task 01: Workspace and toolchain inspection (Swift 6.4.2, Xcode 27.2).
-- Task 02: Root Swift Package (`Package.swift`) with `TarqixCore`, `TarqixTools`, `TarqixLocal`, `TarqixKit` and `AGENTS.md` / `CLAUDE.md`.
-- Task 03: Core SDK models, errors, provider contract, and typed tool registry (`TarqixTool`, `TarqixToolRegistry`).
-- Task 04: Functional offline vertical slice (`TarqixLocalProvider` + `TarqixAgent.execute` / `stream`).
-- Task 05: Foundation unit & integration tests (12 tests across 4 suites).
-- Task 06: Minimal reference application (`Examples/TarqixAI`) consuming `TarqixKit` via SPM.
-- Task 07: Vertical slice validation (SDK tests pass, `TarqixAI` builds cleanly).
+M6 APPROVED_DEFERRED. Existing ignored llama.cpp work preserved. No root dependency.
+Next run swift build and swift test, check integration diagnostics, then validate the separate MLX package with Xcode. Authorized test model only in /private/tmp/tqx/qwen. Do not download further assets without approval.
 
-In progress:
-- None
+Integrated checks passed on macOS with 51 root tests. The simulator example and separate Metal package built. Model assets remain outside source control. First real generation produced six tokens but failed the expected-answer assertion. Review VALIDATION_REPORT.md for the subsequent run. Continue with runtime recovery and model validation before release.
+Follow-up Metal test passed explicit arithmetic with extra formatting. Real MLX embeddings remain unverified.
 
-Pending:
-- Version 0.2.0 — Offline Intelligence (`TarqixPrompt` normalization, multi-intent parsing, date/quantity/negation extraction).
-- Version 0.3.0 — Agentic Orchestration (`TarqixAgents` multi-step plans, confirmation resumption).
-- Version 0.4.0+ — Provider Ecosystem, Voice, UI, Memory.
-
-Files changed:
-- `Package.swift`
-- `AGENTS.md`
-- `CLAUDE.md`
-- `Sources/TarqixCore/TarqixError.swift`
-- `Sources/TarqixCore/TarqixModels.swift`
-- `Sources/TarqixCore/TarqixProvider.swift`
-- `Sources/TarqixTools/TarqixToolPolicy.swift`
-- `Sources/TarqixTools/TarqixTool.swift`
-- `Sources/TarqixTools/TarqixToolRegistry.swift`
-- `Sources/TarqixLocal/TarqixLocalProvider.swift`
-- `Sources/TarqixKit/TarqixAgent.swift`
-- `Tests/TarqixCoreTests/TarqixCoreTests.swift`
-- `Tests/TarqixToolsTests/TarqixToolsTests.swift`
-- `Tests/TarqixLocalTests/TarqixLocalTests.swift`
-- `Tests/TarqixKitTests/TarqixKitTests.swift`
-- `Examples/TarqixAI/Package.swift`
-- `Examples/TarqixAI/Sources/TarqixAI/TarqixAIApp.swift`
-
-Build validation:
-- Command: `swift test`
-- Result: Passed (12 test suites, 0 failures) prior to adding external SPM dependencies
-- Command: `swift build --package-path Examples/TarqixAI`
-- Result: Pending verification
-
-Architectural decisions:
-- `TarqixLocalProvider` uses configurable `TarqixLocalIntentRule`s so the SDK core remains domain-agnostic.
-- `TarqixToolRegistry` and `TarqixAgent` are `actor`s for Swift 6 strict concurrency.
-
-Known limitations:
-- `xcrun simctl` failed in this environment due to CoreSimulatorService XPC connection restrictions; macOS/SPM builds and tests are verified.
-- Version 0.1.0 supports single-intent prefix-based local rules; multi-intent and `TarqixPrompt` are scheduled for 0.2.0.
-
-Next executable task:
-- Begin Version 0.2.0: Implement `TarqixPrompt` module for local normalization, entity extraction, and multi-intent segmentation.
+Latest continuation: native on-device Speech/AVFoundation target builds under Swift 6 strict concurrency. Durable recovery, live events, cancellation, local-only policy, permission revocation and confirmation tests pass. TaylorAI/bge-micro-v2 was downloaded only to temporary storage after authorization, with its 34,785,664-byte safetensors file verified against the pinned SHA-256. The built Metal XCTest bundle completed its four-test run with the real embedding test enabled and passing. Release retrieval benchmarks passed through 10,000 records. The final root build and test suite pass with 59 tests. CI now uses standard actions/checkout@v4 and reports the repository SHA-1 object format. The historical CI failure was traced to Swift 6.1.2 resolving mlx-swift-lm 3.32.3, which requires tools version 6.2.0.
