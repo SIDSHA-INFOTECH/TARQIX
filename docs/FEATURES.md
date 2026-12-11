@@ -1,6 +1,6 @@
 # TARQIX — Features & Roadmap
 
-## In Progress on `feat/m3-persistent-hybrid-rag`
+## Current implementation on `codex/tarqix-implementation`
 - **Runtime Agent Harness (`TarqixHarness`)**: `TarqixHarnessEngine`, `TarqixHarnessBudget`, `TarqixHarnessDecision`, and repeated-action loop detection.
 - **Native & Persistent RAG (`TarqixRAG`)**: `TarqixRAGEngine`, `TarqixNaturalLanguageEmbeddingProvider`, `TarqixCoreMLEmbeddingProvider`, `TarqixInMemoryVectorStore` (Accelerate `vDSP`), and `TarqixSQLiteVectorStore` (SQLite + FTS5 + RRF hybrid search).
 - **Model Lifecycle (`TarqixModelManager`)**: `TarqixModelDescriptor`, `TarqixModelFormat`, and bounded loaded-model cache.
