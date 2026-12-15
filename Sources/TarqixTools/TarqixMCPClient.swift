@@ -35,6 +35,19 @@ public struct TarqixMCPToolDescriptor: Sendable, Codable, Equatable {
     }
 }
 
+/// Structured result returned by an MCP tool invocation.
+public struct TarqixMCPToolResult: Sendable, Equatable {
+    public let isError: Bool
+    public let text: String
+    public let structuredContent: TarqixJSONValue?
+
+    public init(isError: Bool = false, text: String, structuredContent: TarqixJSONValue? = nil) {
+        self.isError = isError
+        self.text = text
+        self.structuredContent = structuredContent
+    }
+}
+
 /// Replaceable transport for MCP JSON-RPC communication.
 public protocol TarqixMCPTransport: Sendable {
     func listTools(server: TarqixMCPServerDescriptor) async throws -> [TarqixMCPToolDescriptor]
@@ -43,6 +56,33 @@ public protocol TarqixMCPTransport: Sendable {
         toolName: String,
         arguments: [String: String]
     ) async throws -> String
+    func callToolStructured(
+        server: TarqixMCPServerDescriptor,
+        toolName: String,
+        arguments: [String: TarqixJSONValue]
+    ) async throws -> TarqixMCPToolResult
+}
+
+public extension TarqixMCPTransport {
+    func callToolStructured(
+        server: TarqixMCPServerDescriptor,
+        toolName: String,
+        arguments: [String: TarqixJSONValue]
+    ) async throws -> TarqixMCPToolResult {
+        let stringArgs = arguments.mapValues { value -> String in
+            switch value {
+            case .string(let s): return s
+            case .number(let n): return n.rounded(.towardZero) == n ? String(Int64(n)) : String(n)
+            case .bool(let b): return String(b)
+            case .null: return "null"
+            case .array, .object:
+                if let data = try? JSONEncoder().encode(value), let s = String(data: data, encoding: .utf8) { return s }
+                return ""
+            }
+        }
+        let text = try await callTool(server: server, toolName: toolName, arguments: stringArgs)
+        return TarqixMCPToolResult(isError: false, text: text)
+    }
 }
 
 /// MCP client enforcing TARQIX host permission and offline egress policies on remote tool invocations.
@@ -68,6 +108,15 @@ public actor TarqixMCPClient {
                 reason: "Remote MCP operation '\(operation)' is blocked under localOnly policy."
             )
         }
+        let scheme = server.endpointURL.scheme?.lowercased()
+        let host = server.endpointURL.host?.lowercased() ?? ""
+        let isLoopback = host == "localhost" || host == "127.0.0.1" || host == "::1"
+        if scheme != "https" && !(scheme == "http" && isLoopback) {
+            throw TarqixError.permissionDenied(
+                toolName: operation,
+                reason: "MCP server endpoint must use HTTPS (or HTTP on loopback only)."
+            )
+        }
     }
 
     public func discoverTools() async throws -> [TarqixMCPToolDescriptor] {
@@ -81,6 +130,20 @@ public actor TarqixMCPClient {
         sideEffect: TarqixToolSideEffect = .externalMutation,
         permissionEvaluator: TarqixToolPermissionEvaluator = .denyAll
     ) async throws -> TarqixToolCallResult {
+        try await invokeTool(
+            name: name,
+            structuredArguments: arguments.mapValues { .string($0) },
+            sideEffect: sideEffect,
+            permissionEvaluator: permissionEvaluator
+        )
+    }
+
+    public func invokeTool(
+        name: String,
+        structuredArguments: [String: TarqixJSONValue],
+        sideEffect: TarqixToolSideEffect = .externalMutation,
+        permissionEvaluator: TarqixToolPermissionEvaluator = .denyAll
+    ) async throws -> TarqixToolCallResult {
         try ensureRemoteAllowed(operation: name)
         let permitted = await permissionEvaluator.isPermitted(toolName: name, sideEffect: sideEffect)
         guard permitted else {
@@ -91,47 +154,70 @@ public actor TarqixMCPClient {
         }
 
         let start = ContinuousClock.now
-        let output = try await transport.callTool(server: server, toolName: name, arguments: arguments)
+        let mcpResult = try await transport.callToolStructured(
+            server: server,
+            toolName: name,
+            arguments: structuredArguments
+        )
         let elapsed = start.duration(to: ContinuousClock.now)
         let ms = Double(elapsed.components.seconds) * 1000.0
             + Double(elapsed.components.attoseconds) / 1_000_000_000_000_000.0
 
+        let outputJSON: String
+        if let structured = mcpResult.structuredContent,
+           let data = try? JSONEncoder().encode(structured),
+           let encoded = String(data: data, encoding: .utf8) {
+            outputJSON = encoded
+        } else {
+            outputJSON = mcpResult.text
+        }
+
         return TarqixToolCallResult(
             toolName: name,
-            success: true,
-            outputJSON: output,
-            summary: output,
+            success: !mcpResult.isError,
+            outputJSON: outputJSON,
+            summary: mcpResult.text,
             durationMilliseconds: ms
         )
     }
 }
 
 /// Concrete JSON-RPC 2.0 Streamable HTTP transport for MCP servers.
-public struct TarqixHTTPMCPTransport: TarqixMCPTransport, Sendable {
+public actor TarqixHTTPMCPTransport: TarqixMCPTransport {
     private let session: URLSession
     private let authTokenProvider: (@Sendable () async -> String?)?
     public let protocolVersion: String
+    private let timeoutSeconds: TimeInterval
+    private let maxResponseBytes: Int
+    private var sessionIDs: [String: String] = [:]
 
     public init(
         session: URLSession = .shared,
         protocolVersion: String = "2025-03-26",
+        timeoutSeconds: TimeInterval = 30.0,
+        maxResponseBytes: Int = 4 * 1024 * 1024,
         authTokenProvider: (@Sendable () async -> String?)? = nil
     ) {
         self.session = session
         self.protocolVersion = protocolVersion
+        self.timeoutSeconds = timeoutSeconds
+        self.maxResponseBytes = maxResponseBytes
         self.authTokenProvider = authTokenProvider
     }
 
     public func listTools(server: TarqixMCPServerDescriptor) async throws -> [TarqixMCPToolDescriptor] {
         _ = try await sendJSONRPC(
+            serverID: server.id,
             to: server.endpointURL,
             method: "initialize",
             params: .object([
                 "protocolVersion": .string(protocolVersion),
+                "capabilities": .object([:]),
                 "clientInfo": .object(["name": .string("TarqixKit"), "version": .string("0.11.0")])
             ])
         )
-        let response = try await sendJSONRPC(to: server.endpointURL, method: "tools/list", params: .object([:]))
+        try await sendNotification(serverID: server.id, to: server.endpointURL, method: "notifications/initialized")
+        let response = try await sendJSONRPC(serverID: server.id, to: server.endpointURL, method: "tools/list", params: .object([:]))
         guard case .object(let result) = response,
               case .array(let items) = result["tools"] else {
             return []
@@ -141,7 +227,13 @@ public struct TarqixHTTPMCPTransport: TarqixMCPTransport, Sendable {
                   case .string(let name) = dict["name"] else { return nil }
             let desc: String
             if case .string(let d) = dict["description"] { desc = d } else { desc = "" }
-            return TarqixMCPToolDescriptor(name: name, description: desc)
+            var schema = TarqixJSONSchema()
+            if let rawSchema = dict["inputSchema"],
+               let encoded = try? JSONEncoder().encode(rawSchema),
+               let decoded = try? JSONDecoder().decode(TarqixJSONSchema.self, from: encoded) {
+                schema = decoded
+            }
+            return TarqixMCPToolDescriptor(name: name, description: desc, inputSchema: schema)
         }
     }
 
@@ -150,62 +242,149 @@ public struct TarqixHTTPMCPTransport: TarqixMCPTransport, Sendable {
         toolName: String,
         arguments: [String: String]
     ) async throws -> String {
-        let argObj = arguments.mapValues { TarqixJSONValue.string($0) }
+        let structured = arguments.mapValues { TarqixJSONValue.string($0) }
+        let res = try await callToolStructured(server: server, toolName: toolName, arguments: structured)
+        if res.isError {
+            throw TarqixError.toolExecutionFailed(toolName: toolName, reason: res.text)
+        }
+        return res.text
+    }
+
+    public func callToolStructured(
+        server: TarqixMCPServerDescriptor,
+        toolName: String,
+        arguments: [String: TarqixJSONValue]
+    ) async throws -> TarqixMCPToolResult {
         let response = try await sendJSONRPC(
+            serverID: server.id,
             to: server.endpointURL,
             method: "tools/call",
             params: .object([
                 "name": .string(toolName),
-                "arguments": .object(argObj)
+                "arguments": .object(arguments)
             ])
         )
-        guard case .object(let result) = response,
-              case .array(let content) = result["content"],
-              case .object(let first) = content.first,
-              case .string(let text) = first["text"] else {
-            return "{}"
+        guard case .object(let result) = response else {
+            throw TarqixError.toolExecutionFailed(toolName: toolName, reason: "Malformed MCP tools/call result envelope.")
         }
-        return text
+        let isError: Bool
+        if case .bool(let flag) = result["isError"] { isError = flag } else { isError = false }
+
+        var texts: [String] = []
+        if case .array(let content) = result["content"] {
+            for block in content {
+                if case .object(let obj) = block, case .string(let t) = obj["text"] {
+                    texts.append(t)
+                }
+            }
+        }
+        let combinedText = texts.isEmpty ? "{}" : texts.joined(separator: "\n")
+        return TarqixMCPToolResult(
+            isError: isError,
+            text: combinedText,
+            structuredContent: result["structuredContent"]
+        )
+    }
+
+    private func sendNotification(serverID: String, to url: URL, method: String) async throws {
+        var req = URLRequest(url: url, timeoutInterval: timeoutSeconds)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let sid = sessionIDs[serverID] {
+            req.setValue(sid, forHTTPHeaderField: "Mcp-Session-Id")
+        }
+        if let token = await authTokenProvider?(), !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let payload: [String: TarqixJSONValue] = [
+            "jsonrpc": .string("2.0"),
+            "method": .string(method)
+        ]
+        req.httpBody = try JSONEncoder().encode(payload)
+        _ = try? await session.data(for: req)
     }
 
     private func sendJSONRPC(
+        serverID: String,
         to url: URL,
         method: String,
         params: TarqixJSONValue
     ) async throws -> TarqixJSONValue {
-        var req = URLRequest(url: url)
+        let requestID = UUID().uuidString
+        var req = URLRequest(url: url, timeoutInterval: timeoutSeconds)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+        if let sid = sessionIDs[serverID] {
+            req.setValue(sid, forHTTPHeaderField: "Mcp-Session-Id")
+        }
         if let token = await authTokenProvider?(), !token.isEmpty {
             req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
         let payload: [String: TarqixJSONValue] = [
             "jsonrpc": .string("2.0"),
-            "id": .string(UUID().uuidString),
+            "id": .string(requestID),
             "method": .string(method),
             "params": params
         ]
         req.httpBody = try JSONEncoder().encode(payload)
 
         let (data, httpResp) = try await session.data(for: req)
-        if let http = httpResp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw TarqixError.toolExecutionFailed(toolName: method, reason: "HTTP \(http.statusCode)")
+        guard data.count <= maxResponseBytes else {
+            throw TarqixError.toolExecutionFailed(toolName: method, reason: "MCP response exceeded maxResponseBytes (\(maxResponseBytes)).")
         }
-        let decoded = try JSONDecoder().decode([String: TarqixJSONValue].self, from: data)
+        if let http = httpResp as? HTTPURLResponse {
+            if !(200...299).contains(http.statusCode) {
+                throw TarqixError.toolExecutionFailed(toolName: method, reason: "HTTP \(http.statusCode)")
+            }
+            if let sid = http.value(forHTTPHeaderField: "Mcp-Session-Id"), !sid.isEmpty {
+                sessionIDs[serverID] = sid
+            }
+        }
+
+        let jsonData = extractJSONPayload(from: data, response: httpResp)
+        let decoded = try JSONDecoder().decode([String: TarqixJSONValue].self, from: jsonData)
+        guard case .string("2.0") = decoded["jsonrpc"],
+              case .string(let responseID) = decoded["id"],
+              responseID == requestID else {
+            throw TarqixError.toolExecutionFailed(
+                toolName: method,
+                reason: "JSON-RPC response ID mismatch or invalid JSON-RPC 2.0 envelope."
+            )
+        }
         if case .object(let err) = decoded["error"], case .string(let msg) = err["message"] {
             throw TarqixError.toolExecutionFailed(toolName: method, reason: msg)
         }
         return decoded["result"] ?? .null
     }
+
+    private func extractJSONPayload(from data: Data, response: URLResponse) -> Data {
+        if let http = response as? HTTPURLResponse,
+           let contentType = http.value(forHTTPHeaderField: "Content-Type")?.lowercased(),
+           contentType.contains("text/event-stream"),
+           let text = String(data: data, encoding: .utf8) {
+            let lines = text.components(separatedBy: .newlines)
+            for line in lines.reversed() {
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("data:") {
+                    let jsonString = String(trimmed.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                    if let extracted = jsonString.data(using: .utf8), !jsonString.isEmpty {
+                        return extracted
+                    }
+                }
+            }
+        }
+        return data
+    }
 }
 
 extension TarqixMCPClient {
-    /// Bridges discovered MCP tools into a local `TarqixToolRegistry` with namespace isolation.
+    /// Bridges explicitly authorized MCP tools into a local `TarqixToolRegistry` with namespace isolation.
     public func registerAuthorizedTools(
         into registry: TarqixToolRegistry,
         namespace: String,
+        allowedToolNames: Set<String>? = nil,
         sideEffect: TarqixToolSideEffect = .externalMutation,
         confirmationPolicy: TarqixToolConfirmationPolicy = .always,
         permissionEvaluator: TarqixToolPermissionEvaluator = .denyAll
@@ -213,22 +392,32 @@ extension TarqixMCPClient {
         let tools = try await discoverTools()
         var registeredNames: [String] = []
         for descriptor in tools {
+            if let allowedToolNames, !allowedToolNames.contains(descriptor.name) {
+                continue
+            }
             let namespaced = "\(namespace).\(descriptor.name)"
+            guard await permissionEvaluator.isPermitted(toolName: namespaced, sideEffect: sideEffect) else {
+                continue
+            }
             let client = self
             let remoteName = descriptor.name
-            let tool = TarqixTool<[String: String], String>(
+            let tool = TarqixTool<[String: TarqixJSONValue], String>(
                 name: namespaced,
                 description: descriptor.description,
                 sideEffect: sideEffect,
                 confirmationPolicy: confirmationPolicy,
+                requiredArguments: descriptor.inputSchema.required,
                 summaryBuilder: { $0 }
             ) { args in
                 let result = try await client.invokeTool(
                     name: remoteName,
-                    arguments: args,
+                    structuredArguments: args,
                     sideEffect: sideEffect,
                     permissionEvaluator: permissionEvaluator
                 )
+                if !result.success {
+                    throw TarqixError.toolExecutionFailed(toolName: namespaced, reason: result.summary)
+                }
                 return result.summary
             }
             try await registry.register(tool)

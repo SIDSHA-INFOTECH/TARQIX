@@ -27,10 +27,12 @@ public actor TarqixAgent {
     public let models: TarqixModelManager
     public let memory: TarqixInMemoryStore
     public let hooks: TarqixHookRegistry
+    nonisolated public var toolRegistry: TarqixToolRegistry { registry }
     private let registry: TarqixToolRegistry
     private let localProvider: TarqixLocalProvider
     private let promptRefiner: TarqixPromptRefiner
     private let orchestrator: TarqixOrchestrator
+    private let providerRouter: TarqixProviderRouter
     private var permissionEvaluator: TarqixToolPermissionEvaluator
 
     public init(
@@ -38,6 +40,7 @@ public actor TarqixAgent {
         definition: TarqixAgentDefinition? = nil,
         localRules: [TarqixLocalIntentRule] = [],
         promptContext: TarqixPromptContext = TarqixPromptContext(),
+        providers: [any TarqixGenerationProvider] = [],
         permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll,
         journal: TarqixMutationJournal = TarqixMutationJournal()
     ) {
@@ -53,6 +56,7 @@ public actor TarqixAgent {
         self.localProvider = TarqixLocalProvider(rules: localRules)
         self.promptRefiner = TarqixPromptRefiner(context: promptContext)
         self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration, journal: journal, hookRegistry: hooks)
+        self.providerRouter = TarqixProviderRouter(providers: providers)
         self.permissionEvaluator = permissionEvaluator
     }
 
@@ -61,6 +65,24 @@ public actor TarqixAgent {
         _ tool: TarqixTool<Input, Output>
     ) async throws {
         try await registry.register(tool)
+    }
+
+    /// Bridges explicitly authorized MCP tools directly into this agent's runtime tool registry.
+    public func registerMCPTools(
+        from client: TarqixMCPClient,
+        namespace: String,
+        allowedToolNames: Set<String>? = nil,
+        sideEffect: TarqixToolSideEffect = .externalMutation,
+        confirmationPolicy: TarqixToolConfirmationPolicy = .always
+    ) async throws -> [String] {
+        try await client.registerAuthorizedTools(
+            into: registry,
+            namespace: namespace,
+            allowedToolNames: allowedToolNames,
+            sideEffect: sideEffect,
+            confirmationPolicy: confirmationPolicy,
+            permissionEvaluator: currentPolicy
+        )
     }
 
     /// Registers a deterministic local intent rule.
@@ -134,11 +156,14 @@ public actor TarqixAgent {
         }
 
         let refined = try promptRefiner.refine(request.input)
+        if case .block(let reason) = await hooks.evaluate(event: .beforeReasoning, context: ["requestID": request.id.uuidString]) {
+            throw TarqixError.permissionDenied(toolName: "reasoning", reason: reason)
+        }
         var steps: [TarqixExecutionStep] = []
 
         for (index, segment) in refined.segments.enumerated() {
             guard let match = await localProvider.recognize(input: segment.normalizedSegment) else {
-                throw TarqixError.unsupportedIntent(segment.normalizedSegment)
+                return try await executeWithProviderFallback(request: request, unmatchedSegment: segment.normalizedSegment, start: start, emit: emit)
             }
             emit(.intentRecognized(match.intent))
             let tool = await registry.tool(named: match.toolName)
@@ -162,13 +187,11 @@ public actor TarqixAgent {
             if steps.count > definition.maxSteps {
                 throw TarqixError.invalidInput("Execution plan exceeds agent definition maxSteps (\(definition.maxSteps)).")
             }
-            if !definition.allowedTools.isEmpty {
-                for step in steps where !definition.allowedTools.contains(step.toolName) {
-                    throw TarqixError.permissionDenied(
-                        toolName: step.toolName,
-                        reason: "Tool '\(step.toolName)' is not in agent '\(definition.id)' allowedTools."
-                    )
-                }
+            for step in steps where !definition.allows(toolName: step.toolName) {
+                throw TarqixError.permissionDenied(
+                    toolName: step.toolName,
+                    reason: "Tool '\(step.toolName)' is not permitted by agent '\(definition.id)' permission policy."
+                )
             }
         }
         if case .block(let reason) = await hooks.evaluate(event: .afterPlanGeneration, context: ["requestID": request.id.uuidString]) {
@@ -180,7 +203,8 @@ public actor TarqixAgent {
         )
 
         if case .block(let reason) = await hooks.evaluate(event: .beforeResponse, context: ["requestID": request.id.uuidString]) {
-            throw TarqixError.permissionDenied(toolName: "response", reason: reason)
+            emit(.stateChanged(.responseFailed))
+            throw TarqixError.responseGenerationFailed(reason: reason, completedToolResults: toolResults)
         }
 
         let elapsed = start.duration(to: ContinuousClock.now)
@@ -232,6 +256,126 @@ public actor TarqixAgent {
                 task.cancel()
             }
         }
+    }
+
+    private func executeWithProviderFallback(
+        request: TarqixRequest,
+        unmatchedSegment: String,
+        start: ContinuousClock.Instant,
+        emit: @escaping TarqixEventSink
+    ) async throws -> TarqixResponse {
+        let effectivePolicy: TarqixRoutingPolicy
+        if let definition, !definition.allowCloudFallback, configuration.routingPolicy != .localOnly {
+            effectivePolicy = .localOnly
+        } else {
+            effectivePolicy = configuration.routingPolicy
+        }
+
+        let registered = await registry.allTools()
+        let allowedTools = registered.filter { definition?.allows(toolName: $0.name) ?? true }
+        let declarations = allowedTools.map {
+            TarqixToolDeclaration(
+                name: $0.name,
+                description: $0.description,
+                inputSchema: TarqixJSONSchema(
+                    type: "object",
+                    schemaProperties: Dictionary(uniqueKeysWithValues: $0.requiredArguments.map { ($0, TarqixJSONSchema(type: "string")) }),
+                    required: $0.requiredArguments
+                )
+            )
+        }
+
+        var promptText = request.input
+        if let namespace = request.metadata["rag_namespace"], !namespace.isEmpty {
+            let hits = try await rag.retrieve(query: request.input, namespace: namespace, topK: 3)
+            if !hits.isEmpty {
+                promptText = TarqixContextManager().buildContext(
+                    request: request.input,
+                    retrievedChunks: hits.map(\.chunk.content)
+                )
+            }
+        }
+
+        let genRequest = TarqixGenerationRequest(
+            messages: [TarqixMessage(role: .user, content: promptText)],
+            systemInstructions: definition?.instructions,
+            tools: declarations,
+            maxTokens: definition?.maxTokens
+        )
+
+        let genResponse: TarqixGenerationResponse
+        do {
+            genResponse = try await providerRouter.route(request: genRequest, routingPolicy: effectivePolicy)
+        } catch TarqixError.providerUnavailable {
+            throw TarqixError.unsupportedIntent(unmatchedSegment)
+        }
+
+        var toolResults: [TarqixToolCallResult] = []
+        if !genResponse.toolCalls.isEmpty {
+            var plannedSteps: [TarqixExecutionStep] = []
+            for (idx, call) in genResponse.toolCalls.enumerated() {
+                if let definition, !definition.allows(toolName: call.toolName) {
+                    throw TarqixError.permissionDenied(
+                        toolName: call.toolName,
+                        reason: "Tool '\(call.toolName)' is not permitted by agent '\(definition.id)' permission policy."
+                    )
+                }
+                guard let tool = await registry.tool(named: call.toolName) else {
+                    throw TarqixError.toolNotFound(call.toolName)
+                }
+                let stringArgs = call.arguments.mapValues { value -> String in
+                    switch value {
+                    case .string(let s): return s
+                    case .number(let n): return n.rounded(.towardZero) == n ? String(Int64(n)) : String(n)
+                    case .bool(let b): return String(b)
+                    case .null: return "null"
+                    case .array, .object:
+                        if let data = try? JSONEncoder().encode(value), let json = String(data: data, encoding: .utf8) {
+                            return json
+                        }
+                        return ""
+                    }
+                }
+                plannedSteps.append(TarqixExecutionStep(
+                    index: idx,
+                    intent: TarqixIntent(name: call.toolName, confidence: 1.0, rawInput: request.input, normalizedInput: request.input),
+                    toolName: call.toolName,
+                    arguments: stringArgs,
+                    requiresConfirmation: tool.requiresConfirmation
+                ))
+            }
+            if let definition, plannedSteps.count > definition.maxSteps {
+                throw TarqixError.invalidInput("Execution plan exceeds agent definition maxSteps (\(definition.maxSteps)).")
+            }
+            let plan = TarqixExecutionPlan(id: request.id, steps: plannedSteps, sessionID: request.sessionID)
+            if case .block(let reason) = await hooks.evaluate(event: .afterPlanGeneration, context: ["requestID": request.id.uuidString]) {
+                throw TarqixError.permissionDenied(toolName: "plan", reason: reason)
+            }
+            toolResults = try await orchestrator.execute(plan: plan, permissionEvaluator: currentPolicy, emit: emit)
+        }
+
+        if case .block(let reason) = await hooks.evaluate(event: .beforeResponse, context: ["requestID": request.id.uuidString]) {
+            emit(.stateChanged(.responseFailed))
+            throw TarqixError.responseGenerationFailed(reason: reason, completedToolResults: toolResults)
+        }
+
+        let responseText = genResponse.text.isEmpty ? toolResults.map(\.summary).joined(separator: "\n") : genResponse.text
+        if !responseText.isEmpty {
+            emit(.textDelta(responseText))
+        }
+        let elapsed = start.duration(to: ContinuousClock.now)
+        let ms = Double(elapsed.components.seconds) * 1000.0
+            + Double(elapsed.components.attoseconds) / 1_000_000_000_000_000.0
+
+        return TarqixResponse(
+            requestID: request.id,
+            text: responseText,
+            intent: nil,
+            toolResults: toolResults,
+            providerID: genResponse.providerID,
+            state: .completed,
+            durationMilliseconds: ms
+        )
     }
 }
 

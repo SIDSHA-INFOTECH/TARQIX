@@ -39,4 +39,37 @@ struct TarqixCoreTests {
         let errors = schema.validate(invalid)
         #expect(errors.count == 2)
     }
+
+    @Test("TarqixJSONSchema enforces recursive objects, arrays, and integer fractional rejection")
+    func recursiveSchemaAndIntegerValidation() {
+        let nested = TarqixJSONSchema(
+            type: "object",
+            schemaProperties: [
+                "count": TarqixJSONSchema(type: "integer", minimum: 1, maximum: 10),
+                "tags": TarqixJSONSchema(type: "array", items: [TarqixJSONSchema(type: "string", minLength: 2)]),
+                "meta": TarqixJSONSchema(
+                    type: "object",
+                    schemaProperties: ["env": TarqixJSONSchema(type: "string", enumValues: [.string("prod"), .string("dev")])],
+                    required: ["env"],
+                    additionalProperties: false
+                )
+            ],
+            required: ["count", "meta"]
+        )
+
+        let valid = TarqixJSONValue.object([
+            "count": .number(3),
+            "tags": .array([.string("swift"), .string("ai")]),
+            "meta": .object(["env": .string("prod")])
+        ])
+        #expect(nested.validate(valid).isEmpty)
+
+        let fractional = TarqixJSONValue.object([
+            "count": .number(3.5),
+            "tags": .array([.string("x")]),
+            "meta": .object(["env": .string("staging"), "extra": .bool(true)])
+        ])
+        let errors = nested.validate(fractional)
+        #expect(errors.count == 4)
+    }
 }

@@ -2,7 +2,7 @@
 
 1. **Cloud Provider Inference**: `TarqixGemini`, `TarqixOpenAI`, and `TarqixAnthropic` implement `TarqixProvider` availability, configuration, and transport contracts; live end-to-end inference requires API credentials and is not executed in offline CI.
 2. **Apple Foundation Models**: `TarqixFoundationModels` implements OS/hardware availability gating (`iOS 26+` / `macOS 26+`); `LanguageModelSession` inference requires compatible Apple Intelligence hardware.
-3. **MCP Interoperability**: `TarqixHTTPMCPTransport` implements JSON-RPC 2.0 over HTTP (`initialize`, `tools/list`, `tools/call`) and is verified via `URLProtocol` tests; live external MCP server integration tests are pending.
+3. **MCP Interoperability**: `TarqixHTTPMCPTransport` implements JSON-RPC 2.0 over HTTP/SSE (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`) with `inputSchema` retention, typed `TarqixJSONValue` arguments, `isError`, ID correlation, HTTPS enforcement, and `TarqixAgent.registerMCPTools`, verified via `URLProtocol` tests; live external MCP server integration tests are pending.
 4. **A2A Interoperability**: `TarqixA2AClient` provides an experimental `TarqixA2ATransport` abstraction and authorization/egress enforcement; concrete HTTP/streaming A2A transport is pending.
 5. **iOS Simulator Testing**: `xcrun simctl` was unavailable in the local CLI environment due to `CoreSimulatorService` XPC restrictions; macOS `xcodebuild test` and `Examples/TarqixAI` builds are verified.
 6. **llama.cpp / GGUF**: Deferred per project architectural directive.

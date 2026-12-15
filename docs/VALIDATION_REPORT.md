@@ -55,3 +55,12 @@ The authorized TaylorAI/bge-micro-v2 asset was verified at 34,785,664 bytes with
 - Foundation Models runtime validation requires compatible hardware and OS support.
 - llama.cpp/GGUF is `APPROVED_DEFERRED` and excluded from v1 acceptance.
 - Third-party notices and host distribution compatibility require final release review.
+
+---
+
+## Feature Branch Gap-Closure Validation (`feat/adk-hooks-mcp-a2a-plugins`)
+
+- **Baseline Commit**: `447c222`
+- **Root Test Suite (`xcodebuild test -scheme TarqixKit-Package -destination 'platform=macOS'`)**: `** TEST SUCCEEDED **` (exit code 0), including Phase 01–05 regression tests for hook `requireConfirmation`/deadlines, `responseGenerationFailed` mutation preservation, `TarqixAgentPermissionMode.denyAll`, transactional plugin rollback/disable/uninstall, recursive `TarqixJSONSchema` fractional-integer rejection, `TarqixProviderRouter` fallback, and MCP `inputSchema`/typed-args/`isError`/ID-correlation/HTTPS checks.
+- **Reference App (`swift build --package-path Examples/TarqixAI`)**: `Build complete!` (exit code 0).
+- **ADK Pre-Commit (`./Scripts/ADK/pre-commit-check.sh`)**: Passed (0 secret findings, SPDX header check passed).

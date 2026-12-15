@@ -18,6 +18,8 @@ public enum TarqixExecutionState: String, Sendable, Codable, Equatable {
     case awaitingConfirmation
     case executing
     case verifying
+    case partiallyCompleted
+    case responseFailed
     case completed
     case failed
     case cancelled

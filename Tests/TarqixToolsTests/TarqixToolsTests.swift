@@ -164,17 +164,29 @@ struct TarqixToolsTests {
                 let reqObj = (try? JSONDecoder().decode([String: TarqixJSONValue].self, from: bodyData)) ?? [:]
                 let method: String
                 if case .string(let m) = reqObj["method"] { method = m } else { method = "" }
+                let reqID: String
+                if case .string(let rid) = reqObj["id"] { reqID = rid } else { reqID = "0" }
 
                 let resultJSON: String
                 switch method {
                 case "initialize":
-                    resultJSON = #"{"jsonrpc":"2.0","id":"1","result":{"protocolVersion":"2025-03-26"}}"#
+                    resultJSON = #"{"jsonrpc":"2.0","id":"\#(reqID)","result":{"protocolVersion":"2025-03-26"}}"#
+                case "notifications/initialized":
+                    resultJSON = #"{}"#
                 case "tools/list":
-                    resultJSON = #"{"jsonrpc":"2.0","id":"2","result":{"tools":[{"name":"ping","description":"Ping remote"}]}}"#
+                    resultJSON = #"{"jsonrpc":"2.0","id":"\#(reqID)","result":{"tools":[{"name":"ping","description":"Ping remote","inputSchema":{"type":"object","properties":{"count":{"type":"integer"}},"required":["count"]}},{"name":"fail_tool","description":"Fails"}]}}"#
                 case "tools/call":
-                    resultJSON = #"{"jsonrpc":"2.0","id":"3","result":{"content":[{"type":"text","text":"pong"}]}}"#
+                    var toolName = ""
+                    if case .object(let p) = reqObj["params"], case .string(let tn) = p["name"] {
+                        toolName = tn
+                    }
+                    if toolName == "fail_tool" {
+                        resultJSON = #"{"jsonrpc":"2.0","id":"\#(reqID)","result":{"isError":true,"content":[{"type":"text","text":"remote error"}]}}"#
+                    } else {
+                        resultJSON = #"{"jsonrpc":"2.0","id":"\#(reqID)","result":{"content":[{"type":"text","text":"pong"}]}}"#
+                    }
                 default:
-                    resultJSON = #"{"jsonrpc":"2.0","id":"0","error":{"message":"Unknown method"}}"#
+                    resultJSON = #"{"jsonrpc":"2.0","id":"\#(reqID)","error":{"message":"Unknown method"}}"#
                 }
                 let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
                 client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -192,27 +204,49 @@ struct TarqixToolsTests {
         let server = TarqixMCPServerDescriptor(id: "mcp1", name: "HTTPMCP", endpointURL: URL(string: "https://mcp.local/rpc")!)
         let mcp = TarqixMCPClient(server: server, transport: transport, routingPolicy: .localFirst)
 
+        let discovered = try await mcp.discoverTools()
+        #expect(discovered.count == 2)
+        #expect(discovered[0].inputSchema.required == ["count"])
+        #expect(discovered[0].inputSchema.schemaProperties["count"]?.type == "integer")
+
+        let failResult = try await mcp.invokeTool(
+            name: "fail_tool",
+            structuredArguments: ["nested": .object(["flag": .bool(true)])],
+            permissionEvaluator: .allowAll
+        )
+        #expect(failResult.success == false)
+        #expect(failResult.summary == "remote error")
+
+        // Non-HTTPS remote endpoint is rejected
+        let insecureServer = TarqixMCPServerDescriptor(id: "insecure", name: "Insecure", endpointURL: URL(string: "http://remote.example.com/rpc")!)
+        let insecureClient = TarqixMCPClient(server: insecureServer, transport: transport, routingPolicy: .localFirst)
+        await #expect(throws: TarqixError.permissionDenied(toolName: "mcp:discover:insecure", reason: "MCP server endpoint must use HTTPS (or HTTP on loopback only).")) {
+            _ = try await insecureClient.discoverTools()
+        }
+
         let registryA = TarqixToolRegistry()
         let bridged = try await mcp.registerAuthorizedTools(
             into: registryA,
             namespace: "ext",
+            allowedToolNames: ["ping"],
             permissionEvaluator: .allowAll
         )
         #expect(bridged == ["ext.ping"])
 
         // Default confirmationPolicy is .always
         await #expect(throws: TarqixError.confirmationRequired(toolName: "ext.ping", summary: "Confirm execution of 'ext.ping'")) {
-            _ = try await registryA.execute(toolName: "ext.ping", arguments: [:])
+            _ = try await registryA.execute(toolName: "ext.ping", arguments: ["count": "1"])
         }
 
         let registryB = TarqixToolRegistry()
         _ = try await mcp.registerAuthorizedTools(
             into: registryB,
             namespace: "ext",
+            allowedToolNames: ["ping"],
             confirmationPolicy: .none,
             permissionEvaluator: .allowAll
         )
-        let execResult = try await registryB.execute(toolName: "ext.ping", arguments: [:])
+        let execResult = try await registryB.execute(toolName: "ext.ping", arguments: ["count": "1"])
         #expect(execResult.summary == "pong")
     }
 }

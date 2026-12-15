@@ -166,7 +166,8 @@ public actor TarqixOrchestrator {
     }
 
     private func approval(for plan: TarqixExecutionPlan, tool: TarqixAnyTool,
-                          history: [TarqixToolCallResult], approved: Pending?) throws -> Bool {
+                          history: [TarqixToolCallResult], approved: Pending?,
+                          extraConfirmationReason: String? = nil) throws -> Bool {
         let step = plan.steps[history.count]
         if let approved, history.count == approved.prior.count {
             guard approved.registration == tool.registrationID, approved.request.expiresAt > Date() else {
@@ -174,9 +175,10 @@ public actor TarqixOrchestrator {
             }
             return true
         }
-        guard step.requiresConfirmation || tool.requiresConfirmation else { return false }
+        guard step.requiresConfirmation || tool.requiresConfirmation || extraConfirmationReason != nil else { return false }
+        let summary = extraConfirmationReason ?? "Confirm execution of '\(tool.name)'"
         let request = TarqixConfirmationRequest(planID: plan.id, stepID: step.id, toolName: tool.name,
-            arguments: step.arguments, summary: "Confirm execution of '\(tool.name)'", expiresAt: Date().addingTimeInterval(300))
+            arguments: step.arguments, summary: summary, expiresAt: Date().addingTimeInterval(300))
         pending[plan.id] = Pending(plan: plan, prior: history, registration: tool.registrationID, request: request)
         throw TarqixError.confirmationRequired(toolName: tool.name, summary: request.summary)
     }
@@ -219,6 +221,13 @@ public actor TarqixOrchestrator {
                           action.confirmation == (tool.requiresConfirmation || plan.steps[history.count].requiresConfirmation) else {
                         throw TarqixError.invalidInput("Registered tool policy changed during execution.")
                     }
+                    let authHook = await hookRegistry.evaluate(
+                        event: .beforeAuthorization,
+                        context: ["tool": tool.name, "planID": plan.id.uuidString]
+                    )
+                    if case .block(let reason) = authHook {
+                        throw TarqixError.permissionDenied(toolName: tool.name, reason: reason)
+                    }
                     let hookDecision = await hookRegistry.evaluate(
                         event: .beforeToolExecution,
                         context: ["tool": tool.name, "planID": plan.id.uuidString]
@@ -226,9 +235,25 @@ public actor TarqixOrchestrator {
                     if case .block(let reason) = hookDecision {
                         throw TarqixError.permissionDenied(toolName: tool.name, reason: reason)
                     }
-                    return try await self.approval(for: plan, tool: tool, history: history, approved: approved)
+                    let hookRequestedConfirmation: String? = switch (authHook, hookDecision) {
+                    case (.requireConfirmation(let r), _), (_, .requireConfirmation(let r)): r
+                    default: nil
+                    }
+                    return try await self.approval(
+                        for: plan,
+                        tool: tool,
+                        history: history,
+                        approved: approved,
+                        extraConfirmationReason: hookRequestedConfirmation
+                    )
                 }
-            ) { [journal] _, history, _ in
+            ) { [journal, hookRegistry] _, history, _ in
+                if let last = history.last {
+                    _ = await hookRegistry.evaluate(
+                        event: .afterToolExecution,
+                        context: ["tool": last.toolName, "success": String(last.success), "planID": plan.id.uuidString]
+                    )
+                }
                 guard history.count < plan.steps.count else { return .complete("") }
                 try await journal.save(requestID: plan.id, plan: fingerprintInput,
                                        state: .executing, completedSteps: history.count)

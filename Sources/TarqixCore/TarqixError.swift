@@ -20,6 +20,7 @@ public enum TarqixError: Error, Sendable, Equatable, LocalizedError {
     case confirmationRequired(toolName: String, summary: String)
     case confirmationExpired(toolName: String)
     case toolExecutionFailed(toolName: String, reason: String)
+    case responseGenerationFailed(reason: String, completedToolResults: [TarqixToolCallResult])
     case providerUnavailable(String)
     case cancelled
     case timeout(seconds: Double)
@@ -44,6 +45,8 @@ public enum TarqixError: Error, Sendable, Equatable, LocalizedError {
             return "Confirmation expired for tool '\(toolName)'."
         case .toolExecutionFailed(let toolName, let reason):
             return "Tool '\(toolName)' failed: \(reason)"
+        case .responseGenerationFailed(let reason, let completed):
+            return "Response generation failed (\(reason)) after \(completed.count) tool(s) completed."
         case .providerUnavailable(let id):
             return "Provider '\(id)' is unavailable."
         case .cancelled:

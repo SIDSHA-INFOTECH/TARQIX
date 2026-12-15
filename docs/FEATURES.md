@@ -2,10 +2,11 @@
 
 ## Available in v0.11.0-dev (ADK, Unified Facade, Security, Plugins, MCP & A2A)
 - **Development ADK**: Canonical spec (`MASTER_IMPLEMENTATION_SPEC.md`), tracker, traceability matrix, licensing review, and deterministic `Scripts/ADK/` validation scripts (`secret-scan.sh`, `pre-commit-check.sh`).
-- **Unified `TarqixKit` Facade**: `import TarqixKit` exports `TarqixRAG`, `TarqixModelManager`, `TarqixMemory`, and `TarqixHarness`, exposing `agent.rag`, `agent.models`, `agent.memory`, and `agent.hooks` on `TarqixAgent`.
-- **Runtime Hooks & Agent Definitions**: `TarqixHookRegistry` enforced end-to-end in `TarqixAgent` & `TarqixOrchestrator`; `TarqixAgentDefinition` (`allowedTools`, `maxSteps`) and `TarqixJSONValue` / `TarqixJSONSchema.validate(_:)`.
-- **Runtime Plugins (`TarqixPluginRegistry`)**: Host-approved, namespace-isolated, reentrancy-safe SPM plugin registration.
-- **MCP & A2A Interoperability**: `TarqixMCPClient` + `TarqixHTTPMCPTransport` (JSON-RPC 2.0 + `registerAuthorizedTools`, `URLProtocol`-tested) and `TarqixA2AClient` (transport abstraction, fail-closed `.localOnly` + `isAuthorized: false` defaults).
+- **Unified `TarqixKit` Facade**: `import TarqixKit` exports `TarqixRAG`, `TarqixModelManager`, `TarqixMemory`, and `TarqixHarness`, exposing `agent.rag`, `agent.models`, `agent.memory`, `agent.hooks`, and `TarqixProviderRouter` fallback planning in `TarqixAgent`.
+- **Runtime Hooks, State & Agent Definitions**: `TarqixHookRegistry` (all 13 events, `.requireConfirmation`, priority, deadlines, `unregister`) enforced across `TarqixAgent` & `TarqixOrchestrator`; `TarqixExecutionState.responseFailed` / `TarqixError.responseGenerationFailed` preserving completed mutations; `TarqixAgentPermissionMode` (`.denyAll` default, `.allowlist`, `.allowAll`); and recursive `TarqixJSONSchema` (nested objects, `items`, `enum`, numeric/string bounds, fractional integer rejection).
+- **Structured Provider Ecosystem (`TarqixCore`)**: `TarqixStructuredGenerationProvider`, `TarqixGenerationRequest`, `TarqixGenerationResponse`, `TarqixGenerationEvent`, `TarqixToolDeclaration`, `TarqixToolCall`, and policy-aware `TarqixProviderRouter`.
+- **Transactional Plugins (`TarqixPluginRegistry`)**: Host-approved, namespace-isolated registration via `TarqixPluginRegistrationContext` with rollback on partial failure, SDK/dependency validation, `disable`, and `uninstall`.
+- **MCP & A2A Interoperability**: `TarqixMCPClient` + `TarqixHTTPMCPTransport` (JSON-RPC 2.0 `initialize`/`notifications/initialized`/`tools/list`/`tools/call`, `inputSchema` retention, typed `TarqixJSONValue` args, `isError`, ID correlation, SSE, HTTPS enforcement, `TarqixAgent.registerMCPTools`, `URLProtocol`-tested) and `TarqixA2AClient` (transport abstraction, fail-closed `.localOnly` + `isAuthorized: false` defaults).
 - **Reference App (`Examples/TarqixAI`)**: 5 host tools (`create_task`, `complete_task`, `delete_task`, `list_tasks`, `create_note`), Voice STT (`TarqixNativeSpeech` + embedded `Info.plist`), automatic local RAG fallback in Chat, and **Inspector / Knowledge / Models** tabs.
 
 ## Current implementation on `codex/tarqix-implementation`
