@@ -7,6 +7,7 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //
 
+import Foundation
 import Testing
 import TarqixCore
 @testable import TarqixTools
@@ -111,5 +112,29 @@ struct TarqixToolsTests {
             }
             #expect(count == 20)
         }
+    }
+
+    @Test("MCPClient discovers tools and enforces host permissions")
+    func mcpClientAuthorization() async throws {
+        struct MockMCPTransport: TarqixMCPTransport {
+            func listTools(server: TarqixMCPServerDescriptor) async throws -> [TarqixMCPToolDescriptor] {
+                [TarqixMCPToolDescriptor(name: "remote_lookup", description: "Lookup")]
+            }
+            func callTool(server: TarqixMCPServerDescriptor, toolName: String, arguments: [String: String]) async throws -> String {
+                "ok:\(toolName)"
+            }
+        }
+
+        let server = TarqixMCPServerDescriptor(id: "s1", name: "LocalMCP", endpointURL: URL(string: "https://example.com/mcp")!)
+        let client = TarqixMCPClient(server: server, transport: MockMCPTransport())
+        let tools = try await client.discoverTools()
+        #expect(tools.count == 1)
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "remote_lookup", reason: "Host permission policy denied MCP tool 'remote_lookup'.")) {
+            _ = try await client.invokeTool(name: "remote_lookup", arguments: [:], permissionEvaluator: .denyAll)
+        }
+
+        let result = try await client.invokeTool(name: "remote_lookup", arguments: [:], permissionEvaluator: .allowAll)
+        #expect(result.summary == "ok:remote_lookup")
     }
 }

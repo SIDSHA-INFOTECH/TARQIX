@@ -5,6 +5,15 @@ All notable changes to **TARQIX / TarqixKit** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0-dev] - 2026-12-15 (branch: feat/adk-hooks-mcp-a2a-plugins)
+
+### Added
+- **Development ADK**: `docs/MASTER_IMPLEMENTATION_SPEC.md`, `GEMINI.md`, `docs/IMPLEMENTATION_TRACKER.md`, `docs/REQUIREMENT_TRACEABILITY.md`, `docs/ROADMAP.md`, `docs/LICENSING_REVIEW.md`, and `Scripts/ADK/` (`secret-scan.sh`, `pre-commit-check.sh`).
+- **Agent Definitions & Hooks**: `TarqixAgentDefinition`, `TarqixJSONSchema` (`TarqixCore`), and `TarqixHookRegistry` / `TarqixRuntimeHook` (`TarqixHarness`).
+- **Runtime Plugins (`TarqixKit`)**: `TarqixPluginManifest`, `TarqixPlugin`, and `TarqixPluginRegistry` with host approval and namespace isolation.
+- **MCP & A2A Clients**: `TarqixMCPClient` (`TarqixTools`) and `TarqixA2AClient` (`TarqixAgents`) gated by host permission policies.
+- **Licensing**: Standardized `GPL-3.0-only` SPDX headers with `{FileName}` across all Swift files.
+
 ## [0.10.0-dev] - 2026-12-11 (branch: codex/tarqix-implementation)
 
 ### Added

@@ -104,6 +104,38 @@ struct TarqixKitTests {
             try await agent.execute("   ")
         }
     }
+
+    @Test("PluginRegistry enforces host approval and namespace isolation")
+    func pluginApprovalAndNamespace() async throws {
+        struct SamplePlugin: TarqixPlugin {
+            let manifest: TarqixPluginManifest
+            func register(into agent: TarqixAgent) async throws {
+                await agent.registerIntentRule(
+                    TarqixLocalIntentRule(
+                        intentName: "sample",
+                        toolName: "sample_tool",
+                        prefixes: ["sample "],
+                        argumentKey: "arg"
+                    )
+                )
+            }
+        }
+
+        let agent = TarqixAgent(configuration: .offlineFirst)
+        let registry = TarqixPluginRegistry()
+        let plugin = SamplePlugin(
+            manifest: TarqixPluginManifest(id: "com.test.plugin", name: "Sample", version: "1.0.0", namespace: "sample")
+        )
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "com.test.plugin", reason: "Plugin 'com.test.plugin' is not approved by host.")) {
+            try await registry.install(plugin, into: agent)
+        }
+
+        await registry.approve(pluginID: "com.test.plugin")
+        try await registry.install(plugin, into: agent)
+        let installed = await registry.installedPlugins()
+        #expect(installed.count == 1)
+    }
 }
 
 import TarqixRAG

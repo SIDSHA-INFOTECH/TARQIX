@@ -1,5 +1,11 @@
 # TARQIX — Features & Roadmap
 
+## Available in v0.11.0-dev (ADK, Hooks, Plugins, MCP & A2A)
+- **Development ADK**: Canonical spec (`MASTER_IMPLEMENTATION_SPEC.md`), tracker, traceability matrix, and deterministic `Scripts/ADK/` validation scripts.
+- **Runtime Hooks & Agent Definitions**: `TarqixHookRegistry` (fail-closed lifecycle hooks), `TarqixAgentDefinition`, and `TarqixJSONSchema`.
+- **Runtime Plugins (`TarqixPluginRegistry`)**: Host-approved, namespace-isolated SPM plugin registration.
+- **MCP & A2A Interoperability**: `TarqixMCPClient` and `TarqixA2AClient` enforced by host permission policies.
+
 ## Current implementation on `codex/tarqix-implementation`
 - **Runtime Agent Harness (`TarqixHarness`)**: `TarqixHarnessEngine`, `TarqixHarnessBudget`, `TarqixHarnessDecision`, and repeated-action loop detection.
 - **Native & Persistent RAG (`TarqixRAG`)**: `TarqixRAGEngine`, `TarqixNaturalLanguageEmbeddingProvider`, `TarqixCoreMLEmbeddingProvider`, `TarqixInMemoryVectorStore` (Accelerate `vDSP`), and `TarqixSQLiteVectorStore` (SQLite + FTS5 + RRF hybrid search).

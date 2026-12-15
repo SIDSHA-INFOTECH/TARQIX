@@ -7,6 +7,7 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //
 
+import Foundation
 import Testing
 import TarqixCore
 import TarqixTools
@@ -73,5 +74,29 @@ struct TarqixAgentsTests {
         let resumed = try await orchestrator.confirmAndResume(planID: plan.id)
         #expect(resumed.count == 1)
         #expect(resumed[0].summary == "confirmed:42")
+    }
+
+    @Test("A2AClient discovers agent and enforces authorization on delegation")
+    func a2aClientDelegation() async throws {
+        struct MockA2ATransport: TarqixA2ATransport {
+            func fetchAgentCard(from url: URL) async throws -> TarqixA2AAgentCard {
+                TarqixA2AAgentCard(id: "remote-1", name: "Helper", endpointURL: url, capabilities: ["search"])
+            }
+            func sendTask(to agent: TarqixA2AAgentCard, input: String) async throws -> TarqixA2ATaskResult {
+                TarqixA2ATaskResult(taskID: "t1", state: .completed, outputText: "done:\(input)")
+            }
+        }
+
+        let client = TarqixA2AClient(transport: MockA2ATransport())
+        let card = try await client.discoverAgent(at: URL(string: "https://example.com/a2a")!)
+        #expect(card.id == "remote-1")
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "a2a:remote-1", reason: "Remote A2A delegation is not authorized.")) {
+            _ = try await client.delegateTask(to: card, input: "hello", isAuthorized: false)
+        }
+
+        let result = try await client.delegateTask(to: card, input: "hello", isAuthorized: true)
+        #expect(result.state == .completed)
+        #expect(result.outputText == "done:hello")
     }
 }

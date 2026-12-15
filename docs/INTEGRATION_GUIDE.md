@@ -176,3 +176,62 @@ let voice = TarqixVoiceController(
 let transcript = try await voice.listen()
 try await voice.speak("Executed: \(transcript)")
 ```
+
+---
+
+## 8. Deterministic Runtime Hooks (`TarqixHookRegistry`)
+
+Register fail-closed lifecycle hooks in `TarqixHarness` to enforce policy checks before tools execute:
+
+```swift
+import TarqixHarness
+
+let hooks = TarqixHookRegistry()
+await hooks.register(
+    TarqixRuntimeHook(id: "block-destructive", event: .beforeToolExecution) { context in
+        if context["tool"] == "delete_all" {
+            return .block(reason: "Destructive action blocked by host policy.")
+        }
+        return .proceed
+    }
+)
+```
+
+---
+
+## 9. Runtime Plugins (`TarqixPluginRegistry`)
+
+Plugins are SPM-compiled Swift modules that require explicit host approval and namespace isolation:
+
+```swift
+import TarqixKit
+
+let pluginRegistry = TarqixPluginRegistry(approvedPluginIDs: ["com.example.crm"])
+try await pluginRegistry.install(CRMPlugin(), into: agent)
+```
+
+---
+
+## 10. MCP & A2A Client Interoperability
+
+### MCP Tool Discovery & Permission-Gated Invocation
+```swift
+import TarqixTools
+
+let mcp = TarqixMCPClient(server: serverDescriptor, transport: yourMCPTransport)
+let remoteTools = try await mcp.discoverTools()
+let result = try await mcp.invokeTool(
+    name: "remote_lookup",
+    arguments: ["id": "42"],
+    permissionEvaluator: .allowAll
+)
+```
+
+### A2A Remote Agent Discovery & Delegation
+```swift
+import TarqixAgents
+
+let a2a = TarqixA2AClient(transport: yourA2ATransport)
+let card = try await a2a.discoverAgent(at: agentCardURL)
+let taskResult = try await a2a.delegateTask(to: card, input: "Summarize Q4 metrics", isAuthorized: true)
+```

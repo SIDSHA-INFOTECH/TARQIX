@@ -60,6 +60,41 @@ struct TarqixHarnessTests {
             }
         }
     }
+
+    @Test("Runtime hook registry fails closed when a hook blocks execution")
+    func runtimeHookBlocks() async {
+        let registry = TarqixHookRegistry()
+        await registry.register(
+            TarqixRuntimeHook(id: "deny-delete", event: .beforeToolExecution) { ctx in
+                if ctx["tool"] == "delete_all" {
+                    return .block(reason: "Destructive tool blocked by policy")
+                }
+                return .proceed
+            }
+        )
+
+        let blocked = await registry.evaluate(event: .beforeToolExecution, context: ["tool": "delete_all"])
+        #expect(blocked == .block(reason: "Destructive tool blocked by policy"))
+
+        let allowed = await registry.evaluate(event: .beforeToolExecution, context: ["tool": "list_tasks"])
+        #expect(allowed == .proceed)
+    }
+
+    @Test("AgentDefinition and JSONSchema preserve configuration")
+    func agentDefinitionAndSchema() {
+        let schema = TarqixJSONSchema(
+            properties: ["title": "string"],
+            required: ["title"]
+        )
+        let def = TarqixAgentDefinition(
+            id: "planner",
+            name: "Planner",
+            instructions: "Plan tasks safely",
+            allowedTools: ["create_task"]
+        )
+        #expect(schema.required == ["title"])
+        #expect(def.allowedTools == ["create_task"])
+    }
 }
 
 @Test func proposalCannotBypassConfirmation() async throws {
