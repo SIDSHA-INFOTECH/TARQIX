@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unified `TarqixKit` Facade**: `import TarqixKit` now exports `TarqixRAG`, `TarqixModelManager`, `TarqixMemory`, and `TarqixHarness`, exposing `agent.rag`, `agent.models`, `agent.memory`, and `agent.hooks` on `TarqixAgent`.
 - **`TarqixLocal`**: Added exact zero-argument command matching (e.g. `"list tasks"`, `"show tasks"`).
 - **`Examples/TarqixAI`**: Added 5 host tools (`create_task`, `complete_task`, `delete_task`, `list_tasks`, `create_note`), Voice STT (`TarqixNativeSpeech` + embedded `Info.plist`), automatic local RAG fallback in Chat, and Inspector/Knowledge/Models tabs.
+- **Security & Runtime Hardening**: Wired `TarqixHookRegistry` across `TarqixAgent` & `TarqixOrchestrator`; enforced `TarqixAgentDefinition` (`allowedTools`, `maxSteps`) and `TarqixJSONValue`/`TarqixJSONSchema.validate`; hardened `TarqixMCPClient`, `TarqixA2AClient` (`.localOnly` + fail-closed defaults), and `TarqixPluginRegistry` (reentrancy reservation); added `TarqixHTTPMCPTransport` (JSON-RPC 2.0) and `registerAuthorizedTools`.
 
 ## [0.10.0-dev] - 2026-12-11 (branch: codex/tarqix-implementation)
 

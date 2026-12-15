@@ -1,10 +1,12 @@
 # TARQIX — Features & Roadmap
 
-## Available in v0.11.0-dev (ADK, Hooks, Plugins, MCP & A2A)
-- **Development ADK**: Canonical spec (`MASTER_IMPLEMENTATION_SPEC.md`), tracker, traceability matrix, and deterministic `Scripts/ADK/` validation scripts.
-- **Runtime Hooks & Agent Definitions**: `TarqixHookRegistry` (fail-closed lifecycle hooks), `TarqixAgentDefinition`, and `TarqixJSONSchema`.
-- **Runtime Plugins (`TarqixPluginRegistry`)**: Host-approved, namespace-isolated SPM plugin registration.
-- **MCP & A2A Interoperability**: `TarqixMCPClient` and `TarqixA2AClient` enforced by host permission policies.
+## Available in v0.11.0-dev (ADK, Unified Facade, Security, Plugins, MCP & A2A)
+- **Development ADK**: Canonical spec (`MASTER_IMPLEMENTATION_SPEC.md`), tracker, traceability matrix, licensing review, and deterministic `Scripts/ADK/` validation scripts (`secret-scan.sh`, `pre-commit-check.sh`).
+- **Unified `TarqixKit` Facade**: `import TarqixKit` exports `TarqixRAG`, `TarqixModelManager`, `TarqixMemory`, and `TarqixHarness`, exposing `agent.rag`, `agent.models`, `agent.memory`, and `agent.hooks` on `TarqixAgent`.
+- **Runtime Hooks & Agent Definitions**: `TarqixHookRegistry` enforced end-to-end in `TarqixAgent` & `TarqixOrchestrator`; `TarqixAgentDefinition` (`allowedTools`, `maxSteps`) and `TarqixJSONValue` / `TarqixJSONSchema.validate(_:)`.
+- **Runtime Plugins (`TarqixPluginRegistry`)**: Host-approved, namespace-isolated, reentrancy-safe SPM plugin registration.
+- **MCP & A2A Interoperability**: `TarqixMCPClient` + `TarqixHTTPMCPTransport` (JSON-RPC 2.0 + `registerAuthorizedTools`, `URLProtocol`-tested) and `TarqixA2AClient` (transport abstraction, fail-closed `.localOnly` + `isAuthorized: false` defaults).
+- **Reference App (`Examples/TarqixAI`)**: 5 host tools (`create_task`, `complete_task`, `delete_task`, `list_tasks`, `create_note`), Voice STT (`TarqixNativeSpeech` + embedded `Info.plist`), automatic local RAG fallback in Chat, and **Inspector / Knowledge / Models** tabs.
 
 ## Current implementation on `codex/tarqix-implementation`
 - **Runtime Agent Harness (`TarqixHarness`)**: `TarqixHarnessEngine`, `TarqixHarnessBudget`, `TarqixHarnessDecision`, and repeated-action loop detection.

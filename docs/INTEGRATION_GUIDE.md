@@ -238,7 +238,8 @@ try await pluginRegistry.install(CRMPlugin(), into: agent)
 ```swift
 import TarqixTools
 
-let mcp = TarqixMCPClient(server: serverDescriptor, transport: yourMCPTransport)
+let transport = TarqixHTTPMCPTransport { "your-bearer-token" }
+let mcp = TarqixMCPClient(server: serverDescriptor, transport: transport, routingPolicy: .localFirst)
 let remoteTools = try await mcp.discoverTools()
 let result = try await mcp.invokeTool(
     name: "remote_lookup",
@@ -251,7 +252,7 @@ let result = try await mcp.invokeTool(
 ```swift
 import TarqixAgents
 
-let a2a = TarqixA2AClient(transport: yourA2ATransport)
+let a2a = TarqixA2AClient(transport: yourA2ATransport, routingPolicy: .localFirst)
 let card = try await a2a.discoverAgent(at: agentCardURL)
 let taskResult = try await a2a.delegateTask(to: card, input: "Summarize Q4 metrics", isAuthorized: true)
 ```
