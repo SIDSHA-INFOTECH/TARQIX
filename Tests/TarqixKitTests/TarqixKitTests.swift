@@ -136,6 +136,70 @@ struct TarqixKitTests {
         let installed = await registry.installedPlugins()
         #expect(installed.count == 1)
     }
+
+    @Test("Blocked runtime hook prevents tool handler execution in TarqixAgent")
+    func blockedHookPreventsHandler() async throws {
+        let store = MockTaskStore()
+        let agent = TarqixAgent(
+            configuration: .offlineFirst,
+            localRules: [
+                TarqixLocalIntentRule(
+                    intentName: "create_task",
+                    toolName: "create_task",
+                    prefixes: ["add task "],
+                    argumentKey: "title"
+                )
+            ]
+        )
+        try await agent.register(
+            TarqixTool(name: "create_task", description: "Create") { (input: CreateTaskInput) async throws -> CreateTaskOutput in
+                let id = await store.add(input.title)
+                return CreateTaskOutput(id: id, title: input.title)
+            }
+        )
+        await agent.hooks.register(
+            TarqixRuntimeHook(id: "block-create", event: .beforeToolExecution) { ctx in
+                ctx["tool"] == "create_task" ? .block(reason: "Blocked by hook") : .proceed
+            }
+        )
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "create_task", reason: "Blocked by hook")) {
+            _ = try await agent.execute("add task Secret")
+        }
+        #expect(await store.tasks.isEmpty)
+    }
+
+    @Test("TarqixAgentDefinition enforces allowedTools and maxSteps")
+    func agentDefinitionEnforcement() async throws {
+        let definition = TarqixAgentDefinition(
+            id: "readonly-agent",
+            name: "ReadOnly",
+            instructions: "Only read",
+            allowedTools: ["list_tasks"],
+            maxSteps: 1
+        )
+        let agent = TarqixAgent(
+            configuration: .offlineFirst,
+            definition: definition,
+            localRules: [
+                TarqixLocalIntentRule(intentName: "create_task", toolName: "create_task", prefixes: ["add task "], argumentKey: "title"),
+                TarqixLocalIntentRule(intentName: "list_tasks", toolName: "list_tasks", prefixes: ["list tasks"], argumentKey: "filter")
+            ]
+        )
+        try await agent.register(
+            TarqixTool(name: "create_task", description: "Create") { (input: CreateTaskInput) async throws -> CreateTaskOutput in
+                CreateTaskOutput(id: "1", title: input.title)
+            }
+        )
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "create_task", reason: "Tool 'create_task' is not in agent 'readonly-agent' allowedTools.")) {
+            _ = try await agent.execute("add task Disallowed")
+        }
+
+        await #expect(throws: TarqixError.invalidInput("Execution plan exceeds agent definition maxSteps (1).")) {
+            _ = try await agent.execute("list tasks and list tasks")
+        }
+    }
 }
 
 import TarqixRAG

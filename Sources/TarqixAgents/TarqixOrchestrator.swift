@@ -109,14 +109,17 @@ public actor TarqixOrchestrator {
     private let registry: TarqixToolRegistry
     private let configuration: TarqixConfiguration
     private let journal: TarqixMutationJournal
+    private let hookRegistry: TarqixHookRegistry
     private var pending: [UUID: Pending] = [:]
     private var active = Set<UUID>()
 
     public init(registry: TarqixToolRegistry, configuration: TarqixConfiguration = .offlineFirst,
-                journal: TarqixMutationJournal = TarqixMutationJournal()) {
+                journal: TarqixMutationJournal = TarqixMutationJournal(),
+                hookRegistry: TarqixHookRegistry = TarqixHookRegistry()) {
         self.registry = registry
         self.configuration = configuration
         self.journal = journal
+        self.hookRegistry = hookRegistry
     }
 
     public func checkpoint(for planID: UUID) async throws -> TarqixExecutionCheckpoint? {
@@ -210,11 +213,18 @@ public actor TarqixOrchestrator {
             let result = try await engine.execute(
                 requestID: plan.id, priorResults: approved?.prior ?? [],
                 permissionEvaluator: permissionEvaluator, emit: emit,
-                approve: { [actions] tool, history in
+                approve: { [actions, hookRegistry] tool, history in
                     let action = actions[history.count]
                     guard action.effect == tool.sideEffect,
                           action.confirmation == (tool.requiresConfirmation || plan.steps[history.count].requiresConfirmation) else {
                         throw TarqixError.invalidInput("Registered tool policy changed during execution.")
+                    }
+                    let hookDecision = await hookRegistry.evaluate(
+                        event: .beforeToolExecution,
+                        context: ["tool": tool.name, "planID": plan.id.uuidString]
+                    )
+                    if case .block(let reason) = hookDecision {
+                        throw TarqixError.permissionDenied(toolName: tool.name, reason: reason)
                     }
                     return try await self.approval(for: plan, tool: tool, history: history, approved: approved)
                 }
@@ -227,8 +237,16 @@ public actor TarqixOrchestrator {
             }
             try await journal.save(requestID: plan.id, plan: fingerprintInput,
                                    state: .completed, completedSteps: result.toolResults.count)
+            _ = await hookRegistry.evaluate(event: .afterCompletion, context: ["planID": plan.id.uuidString])
             return result.toolResults
+        } catch is CancellationError {
+            _ = await hookRegistry.evaluate(event: .onCancellation, context: ["planID": plan.id.uuidString])
+            let state = await engine.state
+            let cursor = try await journal.checkpoint(for: plan.id)?.completedSteps ?? initialCount
+            try await journal.save(requestID: plan.id, plan: fingerprintInput, state: state, completedSteps: cursor)
+            throw CancellationError()
         } catch {
+            _ = await hookRegistry.evaluate(event: .onFailure, context: ["planID": plan.id.uuidString, "error": error.localizedDescription])
             let state = await engine.state
             let cursor = try await journal.checkpoint(for: plan.id)?.completedSteps ?? initialCount
             try await journal.save(requestID: plan.id, plan: fingerprintInput, state: state, completedSteps: cursor)

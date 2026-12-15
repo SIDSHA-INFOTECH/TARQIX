@@ -43,6 +43,8 @@ public actor TarqixPluginRegistry {
     private var approvedIDs: Set<String>
     private var registeredPlugins: [String: TarqixPluginManifest] = [:]
     private var usedNamespaces: Set<String> = []
+    private var inFlightIDs: Set<String> = []
+    private var inFlightNamespaces: Set<String> = []
 
     public init(approvedPluginIDs: Set<String> = []) {
         self.approvedIDs = approvedPluginIDs
@@ -60,11 +62,18 @@ public actor TarqixPluginRegistry {
                 reason: "Plugin '\(manifest.id)' is not approved by host."
             )
         }
-        guard registeredPlugins[manifest.id] == nil else {
+        guard registeredPlugins[manifest.id] == nil, !inFlightIDs.contains(manifest.id) else {
             throw TarqixError.duplicateToolRegistration(manifest.id)
         }
-        guard !usedNamespaces.contains(manifest.namespace) else {
+        guard !usedNamespaces.contains(manifest.namespace), !inFlightNamespaces.contains(manifest.namespace) else {
             throw TarqixError.duplicateToolRegistration("namespace:\(manifest.namespace)")
+        }
+
+        inFlightIDs.insert(manifest.id)
+        inFlightNamespaces.insert(manifest.namespace)
+        defer {
+            inFlightIDs.remove(manifest.id)
+            inFlightNamespaces.remove(manifest.namespace)
         }
 
         try await plugin.register(into: agent)

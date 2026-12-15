@@ -22,6 +22,7 @@ import Foundation
 /// Coordinates input validation, prompt refinement, intent recognition, RAG, model management, hooks, and orchestrated tool execution.
 public actor TarqixAgent {
     public let configuration: TarqixConfiguration
+    public let definition: TarqixAgentDefinition?
     public let rag: TarqixRAGEngine
     public let models: TarqixModelManager
     public let memory: TarqixInMemoryStore
@@ -34,21 +35,24 @@ public actor TarqixAgent {
 
     public init(
         configuration: TarqixConfiguration = .offlineFirst,
+        definition: TarqixAgentDefinition? = nil,
         localRules: [TarqixLocalIntentRule] = [],
         promptContext: TarqixPromptContext = TarqixPromptContext(),
         permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll,
         journal: TarqixMutationJournal = TarqixMutationJournal()
     ) {
         self.configuration = configuration
+        self.definition = definition
         let registry = TarqixToolRegistry()
         self.registry = registry
         self.rag = TarqixRAGEngine()
         self.models = TarqixModelManager()
         self.memory = TarqixInMemoryStore()
-        self.hooks = TarqixHookRegistry()
+        let hooks = TarqixHookRegistry()
+        self.hooks = hooks
         self.localProvider = TarqixLocalProvider(rules: localRules)
         self.promptRefiner = TarqixPromptRefiner(context: promptContext)
-        self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration, journal: journal)
+        self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration, journal: journal, hookRegistry: hooks)
         self.permissionEvaluator = permissionEvaluator
     }
 
@@ -121,6 +125,14 @@ public actor TarqixAgent {
         let start = ContinuousClock.now
         try Task.checkCancellation()
 
+        if case .block(let reason) = await hooks.evaluate(event: .beforeRequest, context: ["requestID": request.id.uuidString]) {
+            throw TarqixError.permissionDenied(toolName: "request", reason: reason)
+        }
+
+        if case .block(let reason) = await hooks.evaluate(event: .beforeRefinement, context: ["requestID": request.id.uuidString]) {
+            throw TarqixError.permissionDenied(toolName: "refinement", reason: reason)
+        }
+
         let refined = try promptRefiner.refine(request.input)
         var steps: [TarqixExecutionStep] = []
 
@@ -146,10 +158,30 @@ public actor TarqixAgent {
         try Task.checkCancellation()
 
         let plan = TarqixExecutionPlan(id: request.id, steps: steps, sessionID: request.sessionID)
+        if let definition {
+            if steps.count > definition.maxSteps {
+                throw TarqixError.invalidInput("Execution plan exceeds agent definition maxSteps (\(definition.maxSteps)).")
+            }
+            if !definition.allowedTools.isEmpty {
+                for step in steps where !definition.allowedTools.contains(step.toolName) {
+                    throw TarqixError.permissionDenied(
+                        toolName: step.toolName,
+                        reason: "Tool '\(step.toolName)' is not in agent '\(definition.id)' allowedTools."
+                    )
+                }
+            }
+        }
+        if case .block(let reason) = await hooks.evaluate(event: .afterPlanGeneration, context: ["requestID": request.id.uuidString]) {
+            throw TarqixError.permissionDenied(toolName: "plan", reason: reason)
+        }
         let toolResults = try await orchestrator.execute(
             plan: plan,
             permissionEvaluator: currentPolicy, emit: emit
         )
+
+        if case .block(let reason) = await hooks.evaluate(event: .beforeResponse, context: ["requestID": request.id.uuidString]) {
+            throw TarqixError.permissionDenied(toolName: "response", reason: reason)
+        }
 
         let elapsed = start.duration(to: ContinuousClock.now)
         let ms = Double(elapsed.components.seconds) * 1000.0

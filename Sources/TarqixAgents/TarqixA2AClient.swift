@@ -59,23 +59,39 @@ public protocol TarqixA2ATransport: Sendable {
     func sendTask(to agent: TarqixA2AAgentCard, input: String) async throws -> TarqixA2ATaskResult
 }
 
-/// Client for discovering remote A2A agents and delegating bounded tasks.
+/// Client for discovering remote A2A agents and delegating bounded tasks under egress & authorization policies.
 public actor TarqixA2AClient {
     private let transport: TarqixA2ATransport
+    private let routingPolicy: TarqixRoutingPolicy
 
-    public init(transport: TarqixA2ATransport) {
+    public init(
+        transport: TarqixA2ATransport,
+        routingPolicy: TarqixRoutingPolicy = .localOnly
+    ) {
         self.transport = transport
+        self.routingPolicy = routingPolicy
+    }
+
+    private func ensureRemoteAllowed(operation: String) throws {
+        if routingPolicy == .localOnly {
+            throw TarqixError.permissionDenied(
+                toolName: operation,
+                reason: "Remote A2A operation '\(operation)' is blocked under localOnly policy."
+            )
+        }
     }
 
     public func discoverAgent(at url: URL) async throws -> TarqixA2AAgentCard {
-        try await transport.fetchAgentCard(from: url)
+        try ensureRemoteAllowed(operation: "a2a:discover")
+        return try await transport.fetchAgentCard(from: url)
     }
 
     public func delegateTask(
         to agent: TarqixA2AAgentCard,
         input: String,
-        isAuthorized: Bool = true
+        isAuthorized: Bool = false
     ) async throws -> TarqixA2ATaskResult {
+        try ensureRemoteAllowed(operation: "a2a:\(agent.id)")
         guard isAuthorized else {
             throw TarqixError.permissionDenied(
                 toolName: "a2a:\(agent.id)",

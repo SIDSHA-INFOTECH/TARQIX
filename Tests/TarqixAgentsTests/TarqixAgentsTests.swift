@@ -76,7 +76,7 @@ struct TarqixAgentsTests {
         #expect(resumed[0].summary == "confirmed:42")
     }
 
-    @Test("A2AClient discovers agent and enforces authorization on delegation")
+    @Test("A2AClient enforces localOnly egress and explicit authorization on delegation")
     func a2aClientDelegation() async throws {
         struct MockA2ATransport: TarqixA2ATransport {
             func fetchAgentCard(from url: URL) async throws -> TarqixA2AAgentCard {
@@ -87,12 +87,19 @@ struct TarqixAgentsTests {
             }
         }
 
-        let client = TarqixA2AClient(transport: MockA2ATransport())
-        let card = try await client.discoverAgent(at: URL(string: "https://example.com/a2a")!)
+        let url = URL(string: "https://example.com/a2a")!
+        let offlineClient = TarqixA2AClient(transport: MockA2ATransport())
+        await #expect(throws: TarqixError.permissionDenied(toolName: "a2a:discover", reason: "Remote A2A operation 'a2a:discover' is blocked under localOnly policy.")) {
+            _ = try await offlineClient.discoverAgent(at: url)
+        }
+
+        let client = TarqixA2AClient(transport: MockA2ATransport(), routingPolicy: .localFirst)
+        let card = try await client.discoverAgent(at: url)
         #expect(card.id == "remote-1")
 
+        // Default isAuthorized is false
         await #expect(throws: TarqixError.permissionDenied(toolName: "a2a:remote-1", reason: "Remote A2A delegation is not authorized.")) {
-            _ = try await client.delegateTask(to: card, input: "hello", isAuthorized: false)
+            _ = try await client.delegateTask(to: card, input: "hello")
         }
 
         let result = try await client.delegateTask(to: card, input: "hello", isAuthorized: true)
