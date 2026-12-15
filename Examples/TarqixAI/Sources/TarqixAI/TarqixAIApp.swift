@@ -9,6 +9,8 @@
 
 import SwiftUI
 import TarqixKit
+import TarqixModelManager
+import TarqixRAG
 import TarqixUI
 
 @main
@@ -41,10 +43,16 @@ final class TarqixViewModel {
     var inputText: String = ""
     var messages: [ChatMessage] = []
     var tasks: [TaskItem] = []
+    var lastResponse: TarqixResponse?
+    var knowledgeQuery: String = ""
+    var knowledgeResults: [TarqixRetrievalResult] = []
+    var registeredModels: [TarqixModelDescriptor] = []
     var isProcessing: Bool = false
     var providerStatus: String = "Offline Ready (tarqix.local)"
 
     private let agent: TarqixAgent
+    private let rag = TarqixRAGEngine()
+    private let modelManager = TarqixModelManager(maxLoadedModels: 1)
     private let storageURL: URL
 
     struct ChatMessage: Identifiable, Equatable {
@@ -76,7 +84,21 @@ final class TarqixViewModel {
         loadTasks()
         Task {
             await registerTools()
+            await loadDefaultModels()
         }
+    }
+
+    private func loadDefaultModels() async {
+        await modelManager.register(
+            TarqixModelDescriptor(
+                id: "tarqix.local.deterministic",
+                name: "TARQIX Local Deterministic",
+                format: .appleSystem,
+                license: "GPL-3.0-only",
+                estimatedMemoryMB: 1
+            )
+        )
+        registeredModels = await modelManager.allModels()
     }
 
     private func registerTools() async {
@@ -112,6 +134,7 @@ final class TarqixViewModel {
             defer { isProcessing = false }
             do {
                 let response = try await agent.execute(trimmed)
+                lastResponse = response
                 messages.append(
                     ChatMessage(
                         isUser: false,
@@ -143,26 +166,125 @@ final class TarqixViewModel {
         guard let data = try? JSONEncoder().encode(tasks) else { return }
         try? data.write(to: storageURL, options: .atomic)
     }
+
+    func indexSampleKnowledge() {
+        Task {
+            let doc = TarqixDocument(
+                id: "tarqix-guide",
+                title: "TARQIX Architecture",
+                content: "TARQIX executes offline-first using deterministic rules, typed host tools, and native RAG."
+            )
+            try? await rag.index(doc)
+            await searchKnowledge()
+        }
+    }
+
+    func searchKnowledge() async {
+        let q = knowledgeQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        knowledgeResults = (try? await rag.retrieve(query: q, topK: 3)) ?? []
+    }
 }
 
 struct ContentView: View {
     @State private var viewModel = TarqixViewModel()
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                headerView
-                orbView
-                chatListView
-                if !viewModel.tasks.isEmpty {
-                    taskListView
+        TabView {
+            NavigationStack {
+                VStack(spacing: 16) {
+                    headerView
+                    orbView
+                    chatListView
+                    if !viewModel.tasks.isEmpty {
+                        taskListView
+                    }
+                    inputBar
                 }
-                inputBar
+                .padding()
+                .background(Color(red: 0.031, green: 0.055, blue: 0.11))
+                .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
             }
-            .padding()
-            .background(Color(red: 0.031, green: 0.055, blue: 0.11))
-            .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
+            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right.fill") }
+
+            inspectorTab
+                .tabItem { Label("Inspector", systemImage: "waveform.path.ecg") }
+
+            knowledgeTab
+                .tabItem { Label("Knowledge", systemImage: "books.vertical.fill") }
+
+            modelsTab
+                .tabItem { Label("Models", systemImage: "cpu.fill") }
         }
+    }
+
+    private var modelsTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Model Manager")
+                .font(.title3.bold())
+            List(viewModel.registeredModels) { model in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(model.name)
+                        .font(.headline)
+                    Text("\(model.format.rawValue) · \(model.license) · ~\(model.estimatedMemoryMB) MB")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .scrollContentBackground(.hidden)
+        }
+        .padding()
+        .background(Color(red: 0.031, green: 0.055, blue: 0.11))
+        .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
+    }
+
+    private var inspectorTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Agent Inspector")
+                .font(.title3.bold())
+            if let response = viewModel.lastResponse {
+                TarqixAgentInspectorView(response: response)
+            } else {
+                Text("Run a command in Chat to inspect execution details.")
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+        }
+        .padding()
+        .background(Color(red: 0.031, green: 0.055, blue: 0.11))
+        .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
+    }
+
+    private var knowledgeTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Knowledge Base (Offline RAG)")
+                    .font(.title3.bold())
+                Spacer()
+                Button("Index Sample") { viewModel.indexSampleKnowledge() }
+                    .buttonStyle(.bordered)
+            }
+            HStack {
+                TextField("Search knowledge...", text: $viewModel.knowledgeQuery)
+                    .textFieldStyle(.roundedBorder)
+                Button("Search") {
+                    Task { await viewModel.searchKnowledge() }
+                }
+                .buttonStyle(.borderedProminent)
+            }
+            List(viewModel.knowledgeResults, id: \.chunk.id) { hit in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(hit.chunk.documentID)
+                        .font(.caption.monospaced().bold())
+                    Text(hit.chunk.content)
+                        .font(.subheadline)
+                }
+            }
+            .scrollContentBackground(.hidden)
+        }
+        .padding()
+        .background(Color(red: 0.031, green: 0.055, blue: 0.11))
+        .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
     }
 
     private var headerView: some View {

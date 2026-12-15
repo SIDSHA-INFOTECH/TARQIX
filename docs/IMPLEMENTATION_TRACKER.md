@@ -11,7 +11,7 @@
 | M06 | Execution Harness, Durable Workflows, Specialists | `IN_PROGRESS` |
 | M07 | MCP Client Interoperability | `VERIFIED` |
 | M08 | Observability, Evaluations, Benchmarks | `IN_PROGRESS` |
-| M09 | TARQIX AI Reference App, Voice, Diagnostics | `IN_PROGRESS` |
+| M09 | TARQIX AI Reference App, Voice, Diagnostics | `VERIFIED` |
 | M10 | Production Validation, CI/CD, DocC, Release | `IN_PROGRESS` |
 | M11 | Optional SPM Plugin Architecture | `VERIFIED` |
 | M12 | A2A Client Interoperability | `VERIFIED` |
