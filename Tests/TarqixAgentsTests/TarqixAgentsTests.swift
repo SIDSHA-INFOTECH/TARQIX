@@ -105,5 +105,34 @@ struct TarqixAgentsTests {
         let result = try await client.delegateTask(to: card, input: "hello", isAuthorized: true)
         #expect(result.state == .completed)
         #expect(result.outputText == "done:hello")
+
+        // Trust registry & delegation depth limits
+        await client.trust(agentID: card.id)
+        let trustedResult = try await client.delegateTask(to: card, input: "via-trust")
+        #expect(trustedResult.outputText == "done:via-trust")
+
+        await #expect(throws: TarqixError.invalidInput("A2A delegation depth (3) exceeded maxDelegationDepth (3).")) {
+            _ = try await client.delegateTask(to: card, input: "deep", depth: 3)
+        }
+    }
+
+    @Test("TarqixAgentSupervisor enforces bounded delegation depth and cycle detection")
+    func supervisorBoundedDelegation() async throws {
+        let supervisor = TarqixAgentSupervisor(maxDelegationDepth: 2)
+        try await supervisor.registerSpecialist(
+            definition: TarqixAgentDefinition(id: "summarizer", name: "Summarizer", instructions: "Summarize")
+        ) { input in
+            "summary:\(input)"
+        }
+
+        let out = try await supervisor.delegate(to: "summarizer", input: "doc")
+        #expect(out == "summary:doc")
+
+        await #expect(throws: TarqixError.invalidInput("Recursive specialist delegation cycle detected for 'summarizer'.")) {
+            _ = try await supervisor.delegate(to: "summarizer", input: "doc", visited: ["summarizer"])
+        }
+        await #expect(throws: TarqixError.invalidInput("Delegation depth (2) exceeded maxDelegationDepth (2).")) {
+            _ = try await supervisor.delegate(to: "summarizer", input: "doc", depth: 2)
+        }
     }
 }

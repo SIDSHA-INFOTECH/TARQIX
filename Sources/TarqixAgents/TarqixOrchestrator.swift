@@ -279,3 +279,53 @@ public actor TarqixOrchestrator {
         }
     }
 }
+
+/// Supervisor coordinating bounded delegation across local specialist agents without unbounded recursion.
+public actor TarqixAgentSupervisor {
+    public typealias SpecialistHandler = @Sendable (_ input: String) async throws -> String
+
+    private struct SpecialistEntry {
+        let definition: TarqixAgentDefinition
+        let handler: SpecialistHandler
+    }
+
+    private var specialists: [String: SpecialistEntry] = [:]
+    private let maxDelegationDepth: Int
+
+    public init(maxDelegationDepth: Int = 3) {
+        self.maxDelegationDepth = max(1, maxDelegationDepth)
+    }
+
+    public func registerSpecialist(
+        definition: TarqixAgentDefinition,
+        handler: @escaping SpecialistHandler
+    ) throws {
+        guard specialists[definition.id] == nil else {
+            throw TarqixError.duplicateToolRegistration("specialist:\(definition.id)")
+        }
+        specialists[definition.id] = SpecialistEntry(definition: definition, handler: handler)
+    }
+
+    public func registeredSpecialists() -> [TarqixAgentDefinition] {
+        specialists.values.map(\.definition).sorted { $0.id < $1.id }
+    }
+
+    public func delegate(
+        to specialistID: String,
+        input: String,
+        depth: Int = 0,
+        visited: Set<String> = []
+    ) async throws -> String {
+        try Task.checkCancellation()
+        guard depth < maxDelegationDepth else {
+            throw TarqixError.invalidInput("Delegation depth (\(depth)) exceeded maxDelegationDepth (\(maxDelegationDepth)).")
+        }
+        guard !visited.contains(specialistID) else {
+            throw TarqixError.invalidInput("Recursive specialist delegation cycle detected for '\(specialistID)'.")
+        }
+        guard let entry = specialists[specialistID] else {
+            throw TarqixError.toolNotFound("specialist:\(specialistID)")
+        }
+        return try await entry.handler(input)
+    }
+}

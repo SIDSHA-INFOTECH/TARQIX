@@ -34,27 +34,53 @@ public enum TarqixRoutingPolicy: Sendable, Equatable {
     case specificProvider(String)
 }
 
+/// Enterprise security posture profiles for TARQIX deployments.
+public enum TarqixSecurityProfile: String, Sendable, Codable, Equatable {
+    case development
+    case offlineFirst
+    case enterprise
+    case restricted
+    case custom
+
+    public var allowsCloudEgress: Bool {
+        switch self {
+        case .offlineFirst, .restricted: return false
+        case .development, .enterprise, .custom: return true
+        }
+    }
+
+    public var defaultsToDenyByDefault: Bool {
+        switch self {
+        case .enterprise, .restricted, .offlineFirst: return true
+        case .development, .custom: return false
+        }
+    }
+}
+
 /// Configuration for a `TarqixAgent` instance.
 public struct TarqixConfiguration: Sendable, Equatable {
     public let routingPolicy: TarqixRoutingPolicy
+    public let securityProfile: TarqixSecurityProfile
     public let maxExecutionSteps: Int
     public let maxToolCalls: Int
     public let defaultTimeoutSeconds: Double
 
     public init(
         routingPolicy: TarqixRoutingPolicy = .localOnly,
+        securityProfile: TarqixSecurityProfile = .offlineFirst,
         maxExecutionSteps: Int = 8,
         maxToolCalls: Int = 8,
         defaultTimeoutSeconds: Double = 30.0
     ) {
         self.routingPolicy = routingPolicy
+        self.securityProfile = securityProfile
         self.maxExecutionSteps = max(1, maxExecutionSteps)
         self.maxToolCalls = max(1, maxToolCalls)
         self.defaultTimeoutSeconds = max(1.0, defaultTimeoutSeconds)
     }
 
     /// Default offline-first configuration requiring no network, API keys, or cloud providers.
-    public static let offlineFirst = TarqixConfiguration(routingPolicy: .localOnly)
+    public static let offlineFirst = TarqixConfiguration(routingPolicy: .localOnly, securityProfile: .offlineFirst)
 }
 
 /// Structured representation of a recognized user intent.

@@ -137,3 +137,16 @@ struct TarqixHarnessTests {
     await #expect(throws: CancellationError.self) { _ = try await task.value }
     #expect(await engine.state == .cancelled)
 }
+
+@Test func skillRegistryEnforcesHostApprovalAndDependencies() async throws {
+    let registry = TarqixSkillRegistry()
+    let skill = TarqixSkill(id: "summarize", description: "Summarize notes", allowedTools: ["read_note"])
+    await #expect(throws: TarqixError.permissionDenied(toolName: "summarize", reason: "Skill 'summarize' is not approved by host.")) {
+        try await registry.register(skill)
+    }
+
+    await registry.approve(skillID: "summarize")
+    try await registry.register(skill)
+    try await registry.activate(skillID: "summarize")
+    #expect(await registry.activeSkills().map(\.id) == ["summarize"])
+}

@@ -3,6 +3,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "${SCRIPT_DIR}/secret-scan.sh"
+"${SCRIPT_DIR}/architecture-boundary-check.sh"
 
 echo "Checking SPDX-License-Identifier headers..."
 missing=0

@@ -41,22 +41,81 @@ public struct TarqixContextManager: Sendable {
     }
 }
 
-/// Reusable host-registered skill with scoped allowed tools and execution limits.
+/// Reusable host-registered skill with scoped allowed tools, versioning, and execution limits.
 public struct TarqixSkill: Sendable, Equatable, Identifiable {
     public let id: String
+    public let version: String
     public let description: String
+    public let instructions: String
     public let allowedTools: Set<String>
+    public let dependencies: [String]
     public let requiresConfirmation: Bool
 
     public init(
         id: String,
+        version: String = "1.0.0",
         description: String,
+        instructions: String = "",
         allowedTools: Set<String>,
+        dependencies: [String] = [],
         requiresConfirmation: Bool = false
     ) {
         self.id = id
+        self.version = version
         self.description = description
+        self.instructions = instructions
         self.allowedTools = allowedTools
+        self.dependencies = dependencies
         self.requiresConfirmation = requiresConfirmation
+    }
+}
+
+/// Host-controlled registry for versioned, permission-aware runtime skills.
+public actor TarqixSkillRegistry {
+    private var approvedIDs: Set<String>
+    private var skills: [String: TarqixSkill] = [:]
+    private var activeIDs: Set<String> = []
+
+    public init(approvedSkillIDs: Set<String> = []) {
+        self.approvedIDs = approvedSkillIDs
+    }
+
+    public func approve(skillID: String) {
+        approvedIDs.insert(skillID)
+    }
+
+    public func register(_ skill: TarqixSkill) throws {
+        guard approvedIDs.contains(skill.id) else {
+            throw TarqixError.permissionDenied(
+                toolName: skill.id,
+                reason: "Skill '\(skill.id)' is not approved by host."
+            )
+        }
+        guard skills[skill.id] == nil else {
+            throw TarqixError.duplicateToolRegistration("skill:\(skill.id)")
+        }
+        for dep in skill.dependencies where skills[dep] == nil {
+            throw TarqixError.invalidInput("Skill '\(skill.id)' is missing dependency '\(dep)'.")
+        }
+        skills[skill.id] = skill
+    }
+
+    public func activate(skillID: String) throws {
+        guard skills[skillID] != nil else {
+            throw TarqixError.toolNotFound("skill:\(skillID)")
+        }
+        activeIDs.insert(skillID)
+    }
+
+    public func deactivate(skillID: String) {
+        activeIDs.remove(skillID)
+    }
+
+    public func activeSkills() -> [TarqixSkill] {
+        activeIDs.compactMap { skills[$0] }.sorted { $0.id < $1.id }
+    }
+
+    public func allSkills() -> [TarqixSkill] {
+        skills.values.sorted { $0.id < $1.id }
     }
 }
