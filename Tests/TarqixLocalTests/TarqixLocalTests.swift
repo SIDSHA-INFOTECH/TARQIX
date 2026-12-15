@@ -35,4 +35,20 @@ struct TarqixLocalTests {
         let match = await provider.recognize(input: "What is the weather on Mars?")
         #expect(match == nil)
     }
+
+    @Test("Recognizes exact zero-argument command like list tasks")
+    func zeroArgCommand() async {
+        let rule = TarqixLocalIntentRule(
+            intentName: "list_tasks",
+            toolName: "list_tasks",
+            prefixes: ["list tasks", "show tasks"],
+            argumentKey: "filter"
+        )
+        let provider = TarqixLocalProvider(rules: [rule])
+
+        let match = await provider.recognize(input: "list tasks")
+        #expect(match != nil)
+        #expect(match?.toolName == "list_tasks")
+        #expect(match?.arguments.isEmpty == true)
+    }
 }

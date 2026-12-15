@@ -91,9 +91,13 @@ public actor TarqixLocalProvider: TarqixProvider {
                         .trimmingCharacters(in: CharacterSet(charactersIn: ".!?"))
                         .trimmingCharacters(in: .whitespacesAndNewlines)
 
-                    guard !rawValue.isEmpty else { continue }
+                    let isExactZeroArgMatch = rawValue.isEmpty && (
+                        lowercased == lowerPrefix ||
+                        lowercased.trimmingCharacters(in: CharacterSet(charactersIn: ".!?")) == lowerPrefix
+                    )
+                    guard !rawValue.isEmpty || isExactZeroArgMatch else { continue }
 
-                    let entities = [rule.argumentKey: rawValue]
+                    let entities = rawValue.isEmpty ? [:] : [rule.argumentKey: rawValue]
                     let intent = TarqixIntent(
                         name: rule.intentName,
                         confidence: rule.confidence,

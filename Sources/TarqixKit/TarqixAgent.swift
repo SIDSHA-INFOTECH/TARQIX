@@ -9,7 +9,9 @@
 
 import Foundation
 @_exported import TarqixHarness
-import TarqixRAG
+@_exported import TarqixRAG
+@_exported import TarqixModelManager
+@_exported import TarqixMemory
 @_exported import TarqixCore
 @_exported import TarqixTools
 @_exported import TarqixLocal
@@ -17,9 +19,13 @@ import TarqixRAG
 @_exported import TarqixAgents
 
 /// Primary public facade for TarqixKit.
-/// Coordinates input validation, prompt refinement, intent recognition, permission checks, and orchestrated tool execution.
+/// Coordinates input validation, prompt refinement, intent recognition, RAG, model management, hooks, and orchestrated tool execution.
 public actor TarqixAgent {
     public let configuration: TarqixConfiguration
+    public let rag: TarqixRAGEngine
+    public let models: TarqixModelManager
+    public let memory: TarqixInMemoryStore
+    public let hooks: TarqixHookRegistry
     private let registry: TarqixToolRegistry
     private let localProvider: TarqixLocalProvider
     private let promptRefiner: TarqixPromptRefiner
@@ -36,6 +42,10 @@ public actor TarqixAgent {
         self.configuration = configuration
         let registry = TarqixToolRegistry()
         self.registry = registry
+        self.rag = TarqixRAGEngine()
+        self.models = TarqixModelManager()
+        self.memory = TarqixInMemoryStore()
+        self.hooks = TarqixHookRegistry()
         self.localProvider = TarqixLocalProvider(rules: localRules)
         self.promptRefiner = TarqixPromptRefiner(context: promptContext)
         self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration, journal: journal)

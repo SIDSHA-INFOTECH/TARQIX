@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Runtime Plugins (`TarqixKit`)**: `TarqixPluginManifest`, `TarqixPlugin`, and `TarqixPluginRegistry` with host approval and namespace isolation.
 - **MCP & A2A Clients**: `TarqixMCPClient` (`TarqixTools`) and `TarqixA2AClient` (`TarqixAgents`) gated by host permission policies.
 - **Licensing**: Standardized `GPL-3.0-only` SPDX headers with `{FileName}` across all Swift files.
+- **Unified `TarqixKit` Facade**: `import TarqixKit` now exports `TarqixRAG`, `TarqixModelManager`, `TarqixMemory`, and `TarqixHarness`, exposing `agent.rag`, `agent.models`, `agent.memory`, and `agent.hooks` on `TarqixAgent`.
+- **`TarqixLocal`**: Added exact zero-argument command matching (e.g. `"list tasks"`, `"show tasks"`).
+- **`Examples/TarqixAI`**: Added 5 host tools (`create_task`, `complete_task`, `delete_task`, `list_tasks`, `create_note`), Voice STT (`TarqixNativeSpeech` + embedded `Info.plist`), automatic local RAG fallback in Chat, and Inspector/Knowledge/Models tabs.
 
 ## [0.10.0-dev] - 2026-12-11 (branch: codex/tarqix-implementation)
 

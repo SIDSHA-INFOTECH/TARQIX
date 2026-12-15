@@ -218,7 +218,7 @@ let package = Package(
         ),
         .target(
             name: "TarqixKit",
-            dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal", "TarqixPrompt", "TarqixAgents", "TarqixHarness", "TarqixRAG"],
+            dependencies: ["TarqixCore", "TarqixTools", "TarqixLocal", "TarqixPrompt", "TarqixAgents", "TarqixHarness", "TarqixRAG", "TarqixModelManager", "TarqixMemory"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ]
