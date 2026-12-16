@@ -11,6 +11,61 @@ import Foundation
 import CryptoKit
 import TarqixCore
 
+/// Hardware capability tiers for mobile and desktop offline intelligence.
+public enum TarqixDeviceCapabilityTier: String, Sendable, Codable, Equatable {
+    case deterministicOnly
+    case onDeviceStandard
+    case onDeviceAccelerated
+}
+
+/// Snapshot of device memory, thermal, and power state for hardware-aware model routing.
+public struct TarqixDeviceCapabilities: Sendable, Equatable {
+    public let physicalMemoryMB: Int
+    public let thermalState: ProcessInfo.ThermalState
+    public let isLowPowerModeEnabled: Bool
+    public let supportsFoundationModels: Bool
+    public let tier: TarqixDeviceCapabilityTier
+
+    public init(
+        physicalMemoryMB: Int,
+        thermalState: ProcessInfo.ThermalState,
+        isLowPowerModeEnabled: Bool,
+        supportsFoundationModels: Bool
+    ) {
+        self.physicalMemoryMB = max(0, physicalMemoryMB)
+        self.thermalState = thermalState
+        self.isLowPowerModeEnabled = isLowPowerModeEnabled
+        self.supportsFoundationModels = supportsFoundationModels
+        if thermalState == .critical || physicalMemoryMB < 3072 {
+            self.tier = .deterministicOnly
+        } else if supportsFoundationModels || physicalMemoryMB >= 8192 {
+            self.tier = .onDeviceAccelerated
+        } else {
+            self.tier = .onDeviceStandard
+        }
+    }
+
+    public var recommendedMaxModelMemoryMB: Int {
+        switch (tier, thermalState, isLowPowerModeEnabled) {
+        case (.deterministicOnly, _, _): return 0
+        case (_, .serious, _), (_, _, true): return min(1024, physicalMemoryMB / 6)
+        case (.onDeviceAccelerated, _, false): return min(4096, physicalMemoryMB / 3)
+        case (.onDeviceStandard, _, false): return min(2048, physicalMemoryMB / 4)
+        }
+    }
+
+    public static func current(supportsFoundationModels: Bool = false) -> TarqixDeviceCapabilities {
+        let info = ProcessInfo.processInfo
+        let memMB = Int(info.physicalMemory / (1024 * 1024))
+        return TarqixDeviceCapabilities(
+            physicalMemoryMB: memMB,
+            thermalState: info.thermalState,
+            isLowPowerModeEnabled: info.isLowPowerModeEnabled,
+            supportsFoundationModels: supportsFoundationModels
+        )
+    }
+}
+
 /// Supported local model formats.
 public enum TarqixModelFormat: String, Sendable, Codable, Equatable {
     case mlx

@@ -6,9 +6,25 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
+  adk-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Run ADK Pre-Commit Checks
+        run: ./Scripts/ADK/pre-commit-check.sh
+
   build-and-test:
     runs-on: macos-15
+    timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,3 +38,7 @@ jobs:
         run: swift test
       - name: Build TarqixAI Reference App
         run: swift build --package-path Examples/TarqixAI
+      - name: Build TarqixUIKit Example
+        run: swift build --package-path Examples/TarqixUIKit
+      - name: Build DocC Documentation
+        run: xcodebuild docbuild -scheme TarqixKit-Package -destination 'platform=macOS'

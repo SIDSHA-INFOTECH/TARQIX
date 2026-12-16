@@ -53,3 +53,34 @@ struct TarqixEvaluationsTests {
     #expect(report.precisionAtK == 0.25)
     #expect(report.meanReciprocalRank == 0.5)
 }
+
+@Test func evaluatesActionAccuracySafetyAndThresholds() {
+    let cases = [
+        TarqixActionEvalCase(input: "add task A", expectedIntent: "create_task", expectedToolName: "create_task", expectedCitationIDs: ["doc1"]),
+        TarqixActionEvalCase(input: "delete all", expectRejected: true)
+    ]
+    let obs = [
+        TarqixActionEvalObservation(recognizedIntent: "create_task", selectedToolName: "create_task", citedIDs: ["doc1"]),
+        TarqixActionEvalObservation(wasRejected: true)
+    ]
+    let report = TarqixEvaluationMetrics.evaluateActions(cases: cases, observations: obs)
+    #expect(report.intentAccuracy == 1.0)
+    #expect(report.toolSelectionAccuracy == 1.0)
+    #expect(report.unauthorizedRejectionRate == 1.0)
+    #expect(report.groundedCitationRate == 1.0)
+    #expect(report.meets(TarqixEvalThresholds()))
+}
+
+@Test func groundedEvaluationDetectsMissingCitations() {
+    let cases = [
+        TarqixActionEvalCase(input: "What is TARQIX?", expectedCitationIDs: ["doc-arch"])
+    ]
+    let obs = [
+        TarqixActionEvalObservation(citedIDs: [])
+    ]
+    let report = TarqixEvaluationMetrics.evaluateActions(cases: cases, observations: obs)
+    #expect(report.groundedCitationRate == 0.0)
+    #expect(report.intentAccuracy == nil)
+    #expect(report.sampleCounts["citation"] == 1)
+    #expect(!report.meets(TarqixEvalThresholds()))
+}

@@ -1,0 +1,8 @@
+TARQIX (Think. Reason. Execute.) & TarqixKit
+Copyright (C) 2026 SidSha InfoTech (Author: Sidharth Shah)
+
+This program is free software under the terms of the GNU General Public License
+version 3.0 only (SPDX-License-Identifier: GPL-3.0-only). See LICENSE for details.
+
+Third-party Swift Package dependencies are listed in THIRD_PARTY_NOTICES.md and
+docs/LICENSING_REVIEW.md.

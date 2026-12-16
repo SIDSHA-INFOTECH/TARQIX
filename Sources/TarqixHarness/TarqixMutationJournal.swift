@@ -26,10 +26,14 @@ public actor TarqixMutationJournal {
     }
 
     package func reserve(requestID: UUID, step: Int, name: String, arguments: [String: String]) async throws -> TarqixToolCallResult? {
+        try await reserve(requestID: requestID, step: step, name: name, structuredArguments: arguments.mapValues { .string($0) })
+    }
+
+    package func reserve(requestID: UUID, step: Int, name: String, structuredArguments: [String: TarqixJSONValue]) async throws -> TarqixToolCallResult? {
         let key = "\(requestID.uuidString)-\(step)"
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let digest = Data(SHA256.hash(data: try encoder.encode([name: arguments])))
+        let digest = Data(SHA256.hash(data: try encoder.encode([name: structuredArguments])))
         let previous: Data
         if let directory {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
@@ -47,8 +51,12 @@ public actor TarqixMutationJournal {
             reservations[key] = digest
             return nil
         }
+        let stringArgs = structuredArguments.compactMapValues { value -> String? in
+            if case .string(let s) = value { return s }
+            return nil
+        }
         guard previous == digest,
-              let result = try await reconcile?(requestID, step, name, arguments),
+              let result = try await reconcile?(requestID, step, name, stringArgs),
               result.success, result.toolName == name else {
             throw TarqixError.invalidInput("Mutation already reserved. Host reconciliation required.")
         }

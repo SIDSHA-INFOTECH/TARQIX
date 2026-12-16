@@ -104,6 +104,130 @@ struct TarqixKitTests {
             try await agent.execute("   ")
         }
     }
+
+    @Test("PluginRegistry enforces host approval, namespace isolation, rollback, and uninstall")
+    func pluginApprovalAndNamespace() async throws {
+        struct EmptyInput: Codable & Sendable {}
+        struct EmptyOutput: Codable & Sendable { let ok: Bool }
+
+        struct SamplePlugin: TarqixPlugin {
+            let manifest: TarqixPluginManifest
+            let shouldFailAfterRegister: Bool
+            init(manifest: TarqixPluginManifest, shouldFailAfterRegister: Bool = false) {
+                self.manifest = manifest
+                self.shouldFailAfterRegister = shouldFailAfterRegister
+            }
+            func register(into context: TarqixPluginRegistrationContext) async throws {
+                let tool = TarqixTool<EmptyInput, EmptyOutput>(
+                    name: "\(manifest.namespace).ping",
+                    description: "Sample ping tool",
+                    sideEffect: .readOnly,
+                    confirmationPolicy: .none
+                ) { _ in EmptyOutput(ok: true) }
+                try await context.registerTool(tool)
+                if shouldFailAfterRegister {
+                    throw TarqixError.invalidInput("Simulated partial registration failure")
+                }
+            }
+        }
+
+        let agent = TarqixAgent(configuration: .offlineFirst)
+        let registry = TarqixPluginRegistry()
+        let plugin = SamplePlugin(
+            manifest: TarqixPluginManifest(id: "com.test.plugin", name: "Sample", version: "1.0.0", namespace: "sample")
+        )
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "com.test.plugin", reason: "Plugin 'com.test.plugin' is not approved by host.")) {
+            try await registry.install(plugin, into: agent)
+        }
+
+        // Test rollback on partial failure
+        let failingPlugin = SamplePlugin(
+            manifest: TarqixPluginManifest(id: "com.test.failing", name: "Failing", version: "1.0.0", namespace: "failing"),
+            shouldFailAfterRegister: true
+        )
+        await registry.approve(pluginID: "com.test.failing")
+        await #expect(throws: TarqixError.invalidInput("Simulated partial registration failure")) {
+            try await registry.install(failingPlugin, into: agent)
+        }
+        #expect(await agent.toolRegistry.tool(named: "failing.ping") == nil)
+
+        // Test normal install, disable, and uninstall
+        await registry.approve(pluginID: "com.test.plugin")
+        try await registry.install(plugin, into: agent)
+        let installed = await registry.installedPlugins()
+        #expect(installed.count == 1)
+        #expect(await agent.toolRegistry.tool(named: "sample.ping") != nil)
+
+        #expect(await registry.disable(pluginID: "com.test.plugin", in: agent))
+        #expect(await agent.toolRegistry.tool(named: "sample.ping") == nil)
+        #expect(try await registry.uninstall(pluginID: "com.test.plugin", from: agent))
+        #expect(await registry.installedPlugins().isEmpty)
+    }
+
+    @Test("Blocked runtime hook prevents tool handler execution in TarqixAgent")
+    func blockedHookPreventsHandler() async throws {
+        let store = MockTaskStore()
+        let agent = TarqixAgent(
+            configuration: .offlineFirst,
+            localRules: [
+                TarqixLocalIntentRule(
+                    intentName: "create_task",
+                    toolName: "create_task",
+                    prefixes: ["add task "],
+                    argumentKey: "title"
+                )
+            ]
+        )
+        try await agent.register(
+            TarqixTool(name: "create_task", description: "Create") { (input: CreateTaskInput) async throws -> CreateTaskOutput in
+                let id = await store.add(input.title)
+                return CreateTaskOutput(id: id, title: input.title)
+            }
+        )
+        await agent.hooks.register(
+            TarqixRuntimeHook(id: "block-create", event: .beforeToolExecution) { ctx in
+                ctx["tool"] == "create_task" ? .block(reason: "Blocked by hook") : .proceed
+            }
+        )
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "create_task", reason: "Blocked by hook")) {
+            _ = try await agent.execute("add task Secret")
+        }
+        #expect(await store.tasks.isEmpty)
+    }
+
+    @Test("TarqixAgentDefinition enforces allowedTools and maxSteps")
+    func agentDefinitionEnforcement() async throws {
+        let definition = TarqixAgentDefinition(
+            id: "readonly-agent",
+            name: "ReadOnly",
+            instructions: "Only read",
+            allowedTools: ["list_tasks"],
+            maxSteps: 1
+        )
+        let agent = TarqixAgent(
+            configuration: .offlineFirst,
+            definition: definition,
+            localRules: [
+                TarqixLocalIntentRule(intentName: "create_task", toolName: "create_task", prefixes: ["add task "], argumentKey: "title"),
+                TarqixLocalIntentRule(intentName: "list_tasks", toolName: "list_tasks", prefixes: ["list tasks"], argumentKey: "filter")
+            ]
+        )
+        try await agent.register(
+            TarqixTool(name: "create_task", description: "Create") { (input: CreateTaskInput) async throws -> CreateTaskOutput in
+                CreateTaskOutput(id: "1", title: input.title)
+            }
+        )
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "create_task", reason: "Tool 'create_task' is not permitted by agent 'readonly-agent' permission policy.")) {
+            _ = try await agent.execute("add task Disallowed")
+        }
+
+        await #expect(throws: TarqixError.invalidInput("Execution plan exceeds agent definition maxSteps (1).")) {
+            _ = try await agent.execute("list tasks and list tasks")
+        }
+    }
 }
 
 import TarqixRAG
@@ -248,5 +372,220 @@ import Foundation
     let input = try JSONEncoder().encode(CreateTaskInput(title: "sample"))
     await #expect(throws: TarqixError.permissionDenied(toolName: "protected", reason: "Invoke registered tools through the runtime.")) {
         _ = try await descriptor.invoke(argumentsData: input)
+    }
+}
+
+@Test func agentDefinitionDenyAllFailsClosed() async throws {
+    let store = MockTaskStore()
+    let def = TarqixAgentDefinition(id: "restricted", name: "Restricted", instructions: "No tools")
+    let agent = TarqixAgent(
+        definition: def,
+        localRules: [.init(intentName: "add", toolName: "create_task", prefixes: ["add task "], argumentKey: "title")]
+    )
+    try await agent.register(TarqixTool(name: "create_task", description: "Create task") {
+        (input: CreateTaskInput) async throws -> String in
+        await store.add(input.title)
+    })
+    await #expect(throws: TarqixError.permissionDenied(
+        toolName: "create_task",
+        reason: "Tool 'create_task' is not permitted by agent 'restricted' permission policy."
+    )) {
+        _ = try await agent.execute("add task should fail")
+    }
+    #expect(await store.tasks.isEmpty)
+}
+
+@Test func beforeResponseHookFailurePreservesCompletedMutations() async throws {
+    let store = MockTaskStore()
+    let agent = TarqixAgent(
+        localRules: [.init(intentName: "add", toolName: "create_task", prefixes: ["add task "], argumentKey: "title")]
+    )
+    try await agent.register(TarqixTool(name: "create_task", description: "Create task") {
+        (input: CreateTaskInput) async throws -> String in
+        await store.add(input.title)
+    })
+    await agent.hooks.register(TarqixRuntimeHook(id: "block_resp", event: .beforeResponse) { _ in
+        .block(reason: "Redaction policy blocked response")
+    })
+    do {
+        _ = try await agent.execute("add task persisted item")
+        Issue.record("Expected responseGenerationFailed")
+    } catch let error as TarqixError {
+        guard case .responseGenerationFailed(let reason, let completed) = error else {
+            Issue.record("Unexpected error: \(error)")
+            return
+        }
+        #expect(reason == "Redaction policy blocked response")
+        #expect(completed.count == 1)
+        #expect(completed[0].toolName == "create_task")
+        #expect(completed[0].success)
+    }
+    #expect(await store.tasks == ["persisted item"])
+}
+
+@Test func hookRequireConfirmationPausesExecutionUntilConfirmed() async throws {
+    let store = MockTaskStore()
+    let agent = TarqixAgent(
+        localRules: [.init(intentName: "add", toolName: "create_task", prefixes: ["add task "], argumentKey: "title")]
+    )
+    try await agent.register(TarqixTool(name: "create_task", description: "Create task", confirmationPolicy: .none) {
+        (input: CreateTaskInput) async throws -> String in
+        await store.add(input.title)
+    })
+    await agent.hooks.register(TarqixRuntimeHook(id: "confirm_all", event: .beforeAuthorization) { _ in
+        .requireConfirmation(reason: "Policy requires manual sign-off")
+    })
+    let request = TarqixRequest(input: "add task guarded")
+    await #expect(throws: TarqixError.confirmationRequired(toolName: "create_task", summary: "Policy requires manual sign-off")) {
+        _ = try await agent.execute(request)
+    }
+    #expect(await store.tasks.isEmpty)
+    _ = try await agent.confirmAndResume(requestID: request.id)
+    #expect(await store.tasks == ["guarded"])
+}
+
+@Test func unifiedIntelligenceFallbackRoutesStructuredToolCallsAndRespectsLocalOnly() async throws {
+    struct MockOfflineStructuredProvider: TarqixStructuredGenerationProvider {
+        let id = "mock-offline"
+        let capabilities = TarqixProviderCapabilities(supportsToolCalling: true, isOfflineCapable: true)
+        func isAvailable() async -> Bool { true }
+        func generate(request: TarqixGenerationRequest) async throws -> TarqixGenerationResponse {
+            TarqixGenerationResponse(
+                text: "Created via structured plan",
+                toolCalls: [TarqixToolCall(toolName: "create_task", arguments: ["title": .string("From AI")])],
+                providerID: id
+            )
+        }
+    }
+
+    struct MockCloudProvider: TarqixStructuredGenerationProvider {
+        let id = "mock-cloud"
+        let capabilities = TarqixProviderCapabilities(supportsToolCalling: true, isOfflineCapable: false)
+        func isAvailable() async -> Bool { true }
+        func generate(request: TarqixGenerationRequest) async throws -> TarqixGenerationResponse {
+            TarqixGenerationResponse(text: "Cloud response", providerID: id)
+        }
+    }
+
+    // 1. localOnly never calls cloud provider
+    let offlineOnlyAgent = TarqixAgent(configuration: .offlineFirst, providers: [MockCloudProvider()])
+    await #expect(throws: TarqixError.unsupportedIntent("hello unknown")) {
+        _ = try await offlineOnlyAgent.execute("hello unknown")
+    }
+
+    // 2. Offline structured provider proposes a tool call -> executed through orchestrator
+    let store = MockTaskStore()
+    let agent = TarqixAgent(
+        configuration: .offlineFirst,
+        providers: [MockOfflineStructuredProvider()]
+    )
+    try await agent.register(TarqixTool(name: "create_task", description: "Create task") {
+        (input: CreateTaskInput) async throws -> String in
+        await store.add(input.title)
+    })
+    let response = try await agent.execute("please handle my request")
+    #expect(response.providerID == "mock-offline")
+    #expect(response.toolResults.count == 1)
+    #expect(response.text == "Executed create_task successfully.")
+    #expect(await store.tasks == ["From AI"])
+}
+
+@Test func stage1HardeningPreservesStructuredArgsBlocksUnauthorizedRAGAndDeduplicatesStream() async throws {
+    struct StructuredInput: Codable, Sendable {
+        let count: Int
+        let enabled: Bool
+    }
+    struct MockStructuredProvider: TarqixStructuredGenerationProvider {
+        let id = "mock-structured"
+        let capabilities = TarqixProviderCapabilities(supportsToolCalling: true, isOfflineCapable: true)
+        func isAvailable() async -> Bool { true }
+        func generate(request: TarqixGenerationRequest) async throws -> TarqixGenerationResponse {
+            TarqixGenerationResponse(
+                text: "UNVERIFIED_PRE_EXECUTION_TEXT",
+                toolCalls: [TarqixToolCall(
+                    toolName: "typed_op",
+                    arguments: ["count": .number(42), "enabled": .bool(true)]
+                )],
+                providerID: id
+            )
+        }
+    }
+
+    let def = TarqixAgentDefinition(
+        id: "scoped",
+        name: "Scoped",
+        instructions: "Use typed_op",
+        permissionMode: .allowlist(["typed_op"]),
+        allowedRAGNamespaces: ["public_docs"]
+    )
+    let agent = TarqixAgent(configuration: .offlineFirst, definition: def, providers: [MockStructuredProvider()])
+    try await agent.register(TarqixTool(
+        name: "typed_op",
+        description: "Typed operation",
+        inputSchema: TarqixJSONSchema(
+            type: "object",
+            schemaProperties: [
+                "count": TarqixJSONSchema(type: "integer", minimum: 1),
+                "enabled": TarqixJSONSchema(type: "boolean")
+            ],
+            required: ["count", "enabled"]
+        ),
+        summaryBuilder: { $0 }
+    ) { (input: StructuredInput) async throws -> String in
+        "verified:\(input.count):\(input.enabled)"
+    })
+
+    // 1. Unauthorized RAG namespace is denied
+    let deniedReq = TarqixRequest(input: "hello", metadata: ["rag_namespace": "secret_hr"])
+    await #expect(throws: TarqixError.permissionDenied(
+        toolName: "rag:secret_hr",
+        reason: "RAG namespace 'secret_hr' is not permitted by agent definition."
+    )) {
+        _ = try await agent.execute(deniedReq)
+    }
+
+    // 2. Stream emits verified tool summary (not pre-execution model text) and emits textDelta once
+    var deltas: [String] = []
+    var finalText = ""
+    for try await event in agent.stream("run typed op") {
+        switch event {
+        case .textDelta(let d): deltas.append(d)
+        case .completed(let r): finalText = r.text
+        default: break
+        }
+    }
+    #expect(finalText == "verified:42:true")
+    #expect(deltas == ["verified:42:true"])
+}
+
+@Test func hostAuthorizationContextEnforcesNamespaceAndCloudEgress() async throws {
+    struct MockCloud: TarqixStructuredGenerationProvider {
+        let id = "mock-cloud"
+        let capabilities = TarqixProviderCapabilities(isOfflineCapable: false)
+        func isAvailable() async -> Bool { true }
+        func generate(request: TarqixGenerationRequest) async throws -> TarqixGenerationResponse {
+            TarqixGenerationResponse(text: "cloud", providerID: id)
+        }
+    }
+
+    let hostCtx = TarqixHostAuthorizationContext(
+        userID: "u1",
+        tenantID: "t1",
+        allowedRAGNamespaces: ["tenant_t1"],
+        allowsCloudEgress: false
+    )
+    let agent = TarqixAgent(
+        configuration: TarqixConfiguration(routingPolicy: .localFirst, securityProfile: .enterprise),
+        providers: [MockCloud()],
+        hostAuthorizationContext: hostCtx
+    )
+    await #expect(throws: TarqixError.permissionDenied(
+        toolName: "rag:other_tenant",
+        reason: "RAG namespace 'other_tenant' is not permitted by host authorization context."
+    )) {
+        _ = try await agent.execute(TarqixRequest(input: "hello", metadata: ["rag_namespace": "other_tenant"]))
+    }
+    await #expect(throws: TarqixError.unsupportedIntent("hello")) {
+        _ = try await agent.execute("hello")
     }
 }

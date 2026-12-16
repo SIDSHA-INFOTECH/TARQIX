@@ -55,3 +55,17 @@ The authorized TaylorAI/bge-micro-v2 asset was verified at 34,785,664 bytes with
 - Foundation Models runtime validation requires compatible hardware and OS support.
 - llama.cpp/GGUF is `APPROVED_DEFERRED` and excluded from v1 acceptance.
 - Third-party notices and host distribution compatibility require final release review.
+
+---
+
+## Feature Branch Gap-Closure Validation (`feat/adk-hooks-mcp-a2a-plugins`)
+
+- **Baseline Commit**: `bc36c5b`
+- **Root Test Suite (`xcodebuild test -scheme TarqixKit-Package -destination 'platform=macOS'`)**: `** TEST SUCCEEDED **` (exit code 0), including Stage 1 & Stage 2 regression tests for structured `TarqixJSONValue` args/schemas end-to-end, malformed provider tool-call rejection, restricted `toolRegistry`, RAG namespace/tenant isolation, verified tool responses, stream deduplication, A2A state/auth hardening, MCP `protocolVersion` check, plugin context closure, OTLP span export, and grounded/zero-sample evaluation metrics.
+- **Reference Apps (`swift build --package-path Examples/TarqixAI` & `swift build --package-path Examples/TarqixUIKit`)**: `Build complete!` (exit code 0).
+- **iOS Simulator SDK UIKit Build (`cd Examples/TarqixUIKit && xcodebuild build -scheme TarqixUIKit -destination 'generic/platform=iOS Simulator'`)**: `** BUILD SUCCEEDED **` (`iPhoneSimulator27.2.sdk`, `arm64` + `x86_64`, exit code 0).
+- **ADK Pre-Commit (`./Scripts/ADK/pre-commit-check.sh`)**: Passed (0 secret findings, architecture boundary checks passed, SPDX header check passed).
+- **50,000-Record Release Benchmark (`TARQIX_BENCHMARK=1 swift test -c release --filter retrievalBenchmarks`, 64-dim synthetic vectors on arm64 macOS)**:
+  - `Native SQLite` (50,000 docs): `71,711 docs/s`, `30,871,552 bytes`, `p50 = 136.383 ms`, `p95 = 149.492 ms`
+  - `sqlite-vec` (50,000 docs): `27,763 docs/s`, `31,404,032 bytes`, `p50 = 294.269 ms`, `p95 = 333.910 ms`
+  - `NaturalLanguage` embedding (`dim=512`, `n=100`): `p50 = 3.171 ms`, `p95 = 3.427 ms` (`185.29 docs/s`); `Accelerate` probe: `p50 = 0.199 ms`, `p95 = 0.207 ms`

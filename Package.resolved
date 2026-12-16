@@ -1,12 +1,11 @@
 {
-  "originHash" : "9f498bb51511d5e0c50d9a6f6eca4b02ce20c3e2850c63169f99cc4efb6ea9d9",
+  "originHash" : "b86ba670f56ed6f59b978a3326911d4cf831fa79e97576f949dec2cd2ea2b1d0",
   "pins" : [
     {
       "identity" : "sqliteveckit",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/carlosypunto/SQLiteVecKit.git",
       "state" : {
-        "branch" : "main",
         "revision" : "07c446657c25a521ab88475fa1bb899b4d19f5eb"
       }
     }

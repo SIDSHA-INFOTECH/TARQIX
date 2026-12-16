@@ -7,6 +7,7 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //
 
+import Foundation
 import Testing
 import TarqixCore
 import TarqixTools
@@ -60,6 +61,41 @@ struct TarqixHarnessTests {
             }
         }
     }
+
+    @Test("Runtime hook registry fails closed when a hook blocks execution")
+    func runtimeHookBlocks() async {
+        let registry = TarqixHookRegistry()
+        await registry.register(
+            TarqixRuntimeHook(id: "deny-delete", event: .beforeToolExecution) { ctx in
+                if ctx["tool"] == "delete_all" {
+                    return .block(reason: "Destructive tool blocked by policy")
+                }
+                return .proceed
+            }
+        )
+
+        let blocked = await registry.evaluate(event: .beforeToolExecution, context: ["tool": "delete_all"])
+        #expect(blocked == .block(reason: "Destructive tool blocked by policy"))
+
+        let allowed = await registry.evaluate(event: .beforeToolExecution, context: ["tool": "list_tasks"])
+        #expect(allowed == .proceed)
+    }
+
+    @Test("AgentDefinition and JSONSchema preserve configuration")
+    func agentDefinitionAndSchema() {
+        let schema = TarqixJSONSchema(
+            properties: ["title": "string"],
+            required: ["title"]
+        )
+        let def = TarqixAgentDefinition(
+            id: "planner",
+            name: "Planner",
+            instructions: "Plan tasks safely",
+            allowedTools: ["create_task"]
+        )
+        #expect(schema.required == ["title"])
+        #expect(def.allowedTools == ["create_task"])
+    }
 }
 
 @Test func proposalCannotBypassConfirmation() async throws {
@@ -101,4 +137,43 @@ struct TarqixHarnessTests {
     task.cancel()
     await #expect(throws: CancellationError.self) { _ = try await task.value }
     #expect(await engine.state == .cancelled)
+}
+
+@Test func skillRegistryEnforcesHostApprovalAndDependencies() async throws {
+    let registry = TarqixSkillRegistry()
+    let skill = TarqixSkill(id: "summarize", description: "Summarize notes", allowedTools: ["read_note"])
+    await #expect(throws: TarqixError.permissionDenied(toolName: "summarize", reason: "Skill 'summarize' is not approved by host.")) {
+        try await registry.register(skill)
+    }
+
+    await registry.approve(skillID: "summarize")
+    try await registry.register(skill)
+    try await registry.activate(skillID: "summarize")
+    #expect(await registry.activeSkills().map(\.id) == ["summarize"])
+}
+
+@Test func auditLoggerRedactsSensitiveMetadataAndBoundsCapacity() async throws {
+    let logger = TarqixAuditLogger(maxEvents: 2)
+    let reqID = UUID()
+    await logger.record(TarqixAuditEvent(
+        requestID: reqID,
+        category: .authorization,
+        action: "tokenCheck",
+        outcome: "allowed",
+        metadata: ["apiKey": "sk-secret-123", "tool": "create_task"]
+    ))
+    await logger.record(TarqixAuditEvent(requestID: reqID, category: .tool, action: "step1", outcome: "ok"))
+    await logger.record(TarqixAuditEvent(requestID: reqID, category: .tool, action: "step2", outcome: "ok"))
+
+    let all = await logger.events()
+    #expect(all.count == 2)
+    #expect(all.map(\.action) == ["step1", "step2"])
+
+    let redacted = TarqixAuditEvent.redact(["Authorization": "Bearer abc", "tool": "ping"])
+    #expect(redacted["Authorization"] == "[REDACTED]")
+    #expect(redacted["tool"] == "ping")
+
+    let otlp = try await logger.exportOpenTelemetryJSON()
+    let otlpString = String(data: otlp, encoding: .utf8) ?? ""
+    #expect(otlpString.contains("tarqix.outcome"))
 }

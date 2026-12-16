@@ -5,6 +5,21 @@ All notable changes to **TARQIX / TarqixKit** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.11.0-dev] - 2026-12-15 (branch: feat/adk-hooks-mcp-a2a-plugins)
+
+### Added
+- **Development ADK**: `docs/MASTER_IMPLEMENTATION_SPEC.md`, `GEMINI.md`, `docs/IMPLEMENTATION_TRACKER.md`, `docs/REQUIREMENT_TRACEABILITY.md`, `docs/ROADMAP.md`, `docs/LICENSING_REVIEW.md`, `.agents/skills/` (5 skills), `.agents/agents/` (5 specialist definitions), and `Scripts/ADK/` (`session-init.sh`, `secret-scan.sh`, `architecture-boundary-check.sh`, `pre-commit-check.sh`).
+- **Observability, Evaluations & Licensing**: Added `TarqixAuditLogger` (`TarqixHarness`, wired into `TarqixAgent.audit` and `Examples/TarqixAI` Inspector with redacted JSON export), `TarqixEvaluationMetrics.evaluateActions` (`TarqixEvaluations`), `Examples/TarqixUIKit/TarqixUIKitViewController.swift`, and Phase 15 dual-licensing/CLA drafts (`LICENSING.md`, `COMMERCIAL_LICENSING.md`, `CONTRIBUTING.md`, `CLA.md`, `THIRD_PARTY_NOTICES.md`).
+- **Agent Definitions & Hooks**: `TarqixAgentDefinition`, `TarqixJSONSchema` (`TarqixCore`), and `TarqixHookRegistry` / `TarqixRuntimeHook` (`TarqixHarness`).
+- **Runtime Plugins (`TarqixKit`)**: `TarqixPluginManifest`, `TarqixPlugin`, and `TarqixPluginRegistry` with host approval and namespace isolation.
+- **MCP & A2A Clients**: `TarqixMCPClient` (`TarqixTools`) and `TarqixA2AClient` (`TarqixAgents`) gated by host permission policies.
+- **Licensing**: Standardized `GPL-3.0-only` SPDX headers with `{FileName}` across all Swift files.
+- **Unified `TarqixKit` Facade**: `import TarqixKit` now exports `TarqixRAG`, `TarqixModelManager`, `TarqixMemory`, and `TarqixHarness`, exposing `agent.rag`, `agent.models`, `agent.memory`, and `agent.hooks` on `TarqixAgent`.
+- **`TarqixLocal`**: Added exact zero-argument command matching (e.g. `"list tasks"`, `"show tasks"`).
+- **`Examples/TarqixAI`**: Added 5 host tools (`create_task`, `complete_task`, `delete_task`, `list_tasks`, `create_note`), Voice STT (`TarqixNativeSpeech` + embedded `Info.plist`), automatic local RAG fallback in Chat, and Inspector/Knowledge/Models tabs.
+- **Security & Runtime Hardening**: Wired `TarqixHookRegistry` across `TarqixAgent` & `TarqixOrchestrator` (all 13 lifecycle events, `.requireConfirmation`, deadlines, `unregister`); added `TarqixAgentPermissionMode` (`.denyAll`/`.allowlist`/`.allowAll`); preserved completed mutations on `beforeResponse` failure via `TarqixError.responseGenerationFailed`; upgraded `TarqixPluginRegistry` with `TarqixPluginRegistrationContext`, rollback, `disable`, and `uninstall`.
+- **Unified Intelligence, Recursive Schemas & MCP**: Integrated `TarqixProviderRouter` + `TarqixStructuredGenerationProvider` + RAG context fallback into `TarqixAgent`; upgraded `TarqixJSONSchema` to recursive validation (nested objects, `items`, `enum`, bounds, fractional integer rejection); hardened `TarqixHTTPMCPTransport` (`inputSchema` retention, typed `TarqixJSONValue` args, `isError`, ID correlation, SSE, `Mcp-Session-Id`, HTTPS enforcement, `TarqixAgent.registerMCPTools`).
+
 ## [0.10.0-dev] - 2026-12-11 (branch: codex/tarqix-implementation)
 
 ### Added

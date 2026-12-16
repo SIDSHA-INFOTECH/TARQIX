@@ -47,7 +47,23 @@ public actor TarqixToolRegistry {
         arguments: [String: String],
         permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll
     ) async throws -> TarqixToolCallResult {
-        try await dispatch(toolName: toolName, arguments: arguments, permissionEvaluator: permissionEvaluator) { tool in
+        try await execute(
+            toolName: toolName,
+            structuredArguments: arguments.mapValues { .string($0) },
+            permissionEvaluator: permissionEvaluator
+        )
+    }
+
+    public func execute(
+        toolName: String,
+        structuredArguments: [String: TarqixJSONValue],
+        permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll
+    ) async throws -> TarqixToolCallResult {
+        try await dispatch(
+            toolName: toolName,
+            structuredArguments: structuredArguments,
+            permissionEvaluator: permissionEvaluator
+        ) { tool in
             guard !tool.requiresConfirmation else {
                 throw TarqixError.confirmationRequired(toolName: toolName, summary: "Confirm execution of '\(toolName)'")
             }
@@ -62,6 +78,21 @@ public actor TarqixToolRegistry {
         permissionEvaluator: TarqixToolPermissionEvaluator,
         authorize: @Sendable (TarqixAnyTool) async throws -> TarqixToolCallResult?
     ) async throws -> TarqixToolCallResult {
+        try await dispatch(
+            toolName: toolName,
+            structuredArguments: arguments.mapValues { .string($0) },
+            permissionEvaluator: permissionEvaluator,
+            authorize: authorize
+        )
+    }
+
+    /// Structured JSON dispatcher preserving `TarqixJSONValue` types and enforcing `tool.inputSchema`.
+    package func dispatch(
+        toolName: String,
+        structuredArguments: [String: TarqixJSONValue],
+        permissionEvaluator: TarqixToolPermissionEvaluator,
+        authorize: @Sendable (TarqixAnyTool) async throws -> TarqixToolCallResult?
+    ) async throws -> TarqixToolCallResult {
         try Task.checkCancellation()
 
         guard let tool = tools[toolName] else {
@@ -69,12 +100,26 @@ public actor TarqixToolRegistry {
         }
 
         for required in tool.requiredArguments {
-            if let value = arguments[required], !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if let value = structuredArguments[required] {
+                if case .string(let s) = value, s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    throw TarqixError.invalidToolArguments(
+                        toolName: toolName,
+                        reason: "Missing required argument '\(required)'."
+                    )
+                }
                 continue
             }
             throw TarqixError.invalidToolArguments(
                 toolName: toolName,
                 reason: "Missing required argument '\(required)'."
+            )
+        }
+
+        let schemaErrors = tool.inputSchema.validate(.object(structuredArguments))
+        if !schemaErrors.isEmpty {
+            throw TarqixError.invalidToolArguments(
+                toolName: toolName,
+                reason: schemaErrors.joined(separator: "; ")
             )
         }
 
@@ -91,7 +136,7 @@ public actor TarqixToolRegistry {
 
         try Task.checkCancellation()
         // Decode before reserving an idempotency key or asking the host for approval.
-        let invocation = try tool.prepare(JSONEncoder().encode(arguments))
+        let invocation = try tool.prepare(JSONEncoder().encode(structuredArguments))
         if let reconciled = try await authorize(tool.descriptor) { return reconciled }
         try Task.checkCancellation()
         guard tools[toolName]?.registrationID == tool.registrationID else {

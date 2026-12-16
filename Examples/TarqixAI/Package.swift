@@ -24,10 +24,18 @@ let package = Package(
             name: "TarqixAI",
             dependencies: [
                 .product(name: "TarqixKit", package: "TARQIX"),
-                .product(name: "TarqixUI", package: "TARQIX")
+                .product(name: "TarqixUI", package: "TARQIX"),
+                .product(name: "TarqixVoice", package: "TARQIX")
             ],
+            exclude: ["Info.plist"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency")
+            ],
+            linkerSettings: [
+                .unsafeFlags(
+                    ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__info_plist", "-Xlinker", "Sources/TarqixAI/Info.plist"],
+                    .when(platforms: [.macOS])
+                )
             ]
         )
     ]
