@@ -66,11 +66,17 @@ public protocol TarqixA2ATransport: Sendable {
 
 public extension TarqixA2ATransport {
     func getTask(agent: TarqixA2AAgentCard, taskID: String) async throws -> TarqixA2ATaskResult {
-        TarqixA2ATaskResult(taskID: taskID, state: .failed, outputText: "getTask not supported by transport")
+        throw TarqixError.toolExecutionFailed(
+            toolName: "a2a:status:\(agent.id)",
+            reason: "getTask is not supported by this A2A transport."
+        )
     }
 
     func cancelTask(agent: TarqixA2AAgentCard, taskID: String) async throws -> TarqixA2ATaskResult {
-        TarqixA2ATaskResult(taskID: taskID, state: .cancelled, outputText: "Cancelled")
+        throw TarqixError.toolExecutionFailed(
+            toolName: "a2a:cancel:\(agent.id)",
+            reason: "cancelTask is not supported by this A2A transport."
+        )
     }
 }
 

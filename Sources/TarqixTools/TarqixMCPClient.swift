@@ -230,19 +230,27 @@ public actor TarqixHTTPMCPTransport: TarqixMCPTransport {
               case .array(let items) = result["tools"] else {
             return []
         }
-        return items.compactMap { item in
+        var descriptors: [TarqixMCPToolDescriptor] = []
+        for item in items {
             guard case .object(let dict) = item,
-                  case .string(let name) = dict["name"] else { return nil }
+                  case .string(let name) = dict["name"],
+                  !name.isEmpty else {
+                throw TarqixError.invalidInput("Malformed tool descriptor in MCP tools/list response.")
+            }
             let desc: String
             if case .string(let d) = dict["description"] { desc = d } else { desc = "" }
             var schema = TarqixJSONSchema()
-            if let rawSchema = dict["inputSchema"],
-               let encoded = try? JSONEncoder().encode(rawSchema),
-               let decoded = try? JSONDecoder().decode(TarqixJSONSchema.self, from: encoded) {
+            if let rawSchema = dict["inputSchema"] {
+                guard case .object = rawSchema,
+                      let encoded = try? JSONEncoder().encode(rawSchema),
+                      let decoded = try? JSONDecoder().decode(TarqixJSONSchema.self, from: encoded) else {
+                    throw TarqixError.invalidInput("Malformed inputSchema for MCP tool '\(name)'.")
+                }
                 schema = decoded
             }
-            return TarqixMCPToolDescriptor(name: name, description: desc, inputSchema: schema)
+            descriptors.append(TarqixMCPToolDescriptor(name: name, description: desc, inputSchema: schema))
         }
+        return descriptors
     }
 
     public func callTool(
@@ -415,6 +423,7 @@ extension TarqixMCPClient {
                 sideEffect: sideEffect,
                 confirmationPolicy: confirmationPolicy,
                 requiredArguments: descriptor.inputSchema.required,
+                inputSchema: descriptor.inputSchema,
                 summaryBuilder: { $0 }
             ) { args in
                 let result = try await client.invokeTool(

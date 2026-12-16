@@ -235,7 +235,7 @@ struct TarqixToolsTests {
 
         // Default confirmationPolicy is .always
         await #expect(throws: TarqixError.confirmationRequired(toolName: "ext.ping", summary: "Confirm execution of 'ext.ping'")) {
-            _ = try await registryA.execute(toolName: "ext.ping", arguments: ["count": "1"])
+            _ = try await registryA.execute(toolName: "ext.ping", structuredArguments: ["count": .number(1)])
         }
 
         let registryB = TarqixToolRegistry()
@@ -246,7 +246,25 @@ struct TarqixToolsTests {
             confirmationPolicy: .none,
             permissionEvaluator: .allowAll
         )
-        let execResult = try await registryB.execute(toolName: "ext.ping", arguments: ["count": "1"])
+        let execResult = try await registryB.execute(toolName: "ext.ping", structuredArguments: ["count": .number(1)])
         #expect(execResult.summary == "pong")
+    }
+
+    @Test("ToolRegistry enforces schema even when properties and required are empty")
+    func enforcesSchemaWithEmptyProperties() async throws {
+        struct AnyObj: Codable & Sendable {}
+        let registry = TarqixToolRegistry()
+        try await registry.register(TarqixTool<AnyObj, String>(
+            name: "strict_empty",
+            description: "Rejects unexpected args",
+            inputSchema: TarqixJSONSchema(type: "object", additionalProperties: false)
+        ) { _ in "ok" })
+
+        await #expect(throws: TarqixError.invalidToolArguments(
+            toolName: "strict_empty",
+            reason: "$: Unexpected additional property 'extra'."
+        )) {
+            _ = try await registry.execute(toolName: "strict_empty", structuredArguments: ["extra": .bool(true)])
+        }
     }
 }

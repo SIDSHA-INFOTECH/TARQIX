@@ -34,6 +34,28 @@ public enum TarqixRoutingPolicy: Sendable, Equatable {
     case specificProvider(String)
 }
 
+/// Trusted host-side identity and authorization context (never derived from untrusted request metadata).
+public struct TarqixHostAuthorizationContext: Sendable, Codable, Equatable {
+    public let userID: String?
+    public let tenantID: String?
+    public let allowedRAGNamespaces: Set<String>?
+    public let allowsCloudEgress: Bool
+
+    public init(
+        userID: String? = nil,
+        tenantID: String? = nil,
+        allowedRAGNamespaces: Set<String>? = nil,
+        allowsCloudEgress: Bool = false
+    ) {
+        self.userID = userID
+        self.tenantID = tenantID
+        self.allowedRAGNamespaces = allowedRAGNamespaces
+        self.allowsCloudEgress = allowsCloudEgress
+    }
+
+    public static let offlineDefault = TarqixHostAuthorizationContext(allowsCloudEgress: false)
+}
+
 /// Enterprise security posture profiles for TARQIX deployments.
 public enum TarqixSecurityProfile: String, Sendable, Codable, Equatable {
     case development

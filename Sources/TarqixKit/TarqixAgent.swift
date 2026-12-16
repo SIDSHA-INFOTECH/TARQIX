@@ -35,6 +35,7 @@ public actor TarqixAgent {
     private let orchestrator: TarqixOrchestrator
     private let providerRouter: TarqixProviderRouter
     private var permissionEvaluator: TarqixToolPermissionEvaluator
+    private var hostAuthorizationContext: TarqixHostAuthorizationContext?
 
     public init(
         configuration: TarqixConfiguration = .offlineFirst,
@@ -42,6 +43,7 @@ public actor TarqixAgent {
         localRules: [TarqixLocalIntentRule] = [],
         promptContext: TarqixPromptContext = TarqixPromptContext(),
         providers: [any TarqixGenerationProvider] = [],
+        hostAuthorizationContext: TarqixHostAuthorizationContext? = nil,
         permissionEvaluator: TarqixToolPermissionEvaluator = .allowAll,
         journal: TarqixMutationJournal = TarqixMutationJournal()
     ) {
@@ -59,7 +61,12 @@ public actor TarqixAgent {
         self.promptRefiner = TarqixPromptRefiner(context: promptContext)
         self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration, journal: journal, hookRegistry: hooks)
         self.providerRouter = TarqixProviderRouter(providers: providers)
+        self.hostAuthorizationContext = hostAuthorizationContext
         self.permissionEvaluator = permissionEvaluator
+    }
+
+    public func setHostAuthorizationContext(_ context: TarqixHostAuthorizationContext?) {
+        self.hostAuthorizationContext = context
     }
 
     /// Registers a typed host tool.
@@ -295,7 +302,8 @@ public actor TarqixAgent {
     ) async throws -> TarqixResponse {
         let effectivePolicy: TarqixRoutingPolicy
         if !configuration.securityProfile.allowsCloudEgress ||
-            (definition != nil && definition?.allowCloudFallback == false) {
+            (definition != nil && definition?.allowCloudFallback == false) ||
+            (hostAuthorizationContext != nil && hostAuthorizationContext?.allowsCloudEgress == false) {
             effectivePolicy = .localOnly
         } else {
             effectivePolicy = configuration.routingPolicy
@@ -319,8 +327,14 @@ public actor TarqixAgent {
                     reason: "RAG namespace '\(namespace)' is not permitted by agent definition."
                 )
             }
+            if let hostAllowedNS = hostAuthorizationContext?.allowedRAGNamespaces, !hostAllowedNS.contains(namespace) {
+                throw TarqixError.permissionDenied(
+                    toolName: "rag:\(namespace)",
+                    reason: "RAG namespace '\(namespace)' is not permitted by host authorization context."
+                )
+            }
             var ragMetadata: [String: String] = [:]
-            if let tenantID = request.metadata["tenant_id"], !tenantID.isEmpty {
+            if let tenantID = hostAuthorizationContext?.tenantID, !tenantID.isEmpty {
                 ragMetadata["tenant_id"] = tenantID
             }
             let hits = try await rag.retrieve(query: request.input, namespace: namespace, topK: 3, metadata: ragMetadata)

@@ -161,7 +161,7 @@ struct TarqixKitTests {
 
         #expect(await registry.disable(pluginID: "com.test.plugin", in: agent))
         #expect(await agent.toolRegistry.tool(named: "sample.ping") == nil)
-        #expect(await registry.uninstall(pluginID: "com.test.plugin", from: agent))
+        #expect(try await registry.uninstall(pluginID: "com.test.plugin", from: agent))
         #expect(await registry.installedPlugins().isEmpty)
     }
 
@@ -556,4 +556,36 @@ import Foundation
     }
     #expect(finalText == "verified:42:true")
     #expect(deltas == ["verified:42:true"])
+}
+
+@Test func hostAuthorizationContextEnforcesNamespaceAndCloudEgress() async throws {
+    struct MockCloud: TarqixStructuredGenerationProvider {
+        let id = "mock-cloud"
+        let capabilities = TarqixProviderCapabilities(isOfflineCapable: false)
+        func isAvailable() async -> Bool { true }
+        func generate(request: TarqixGenerationRequest) async throws -> TarqixGenerationResponse {
+            TarqixGenerationResponse(text: "cloud", providerID: id)
+        }
+    }
+
+    let hostCtx = TarqixHostAuthorizationContext(
+        userID: "u1",
+        tenantID: "t1",
+        allowedRAGNamespaces: ["tenant_t1"],
+        allowsCloudEgress: false
+    )
+    let agent = TarqixAgent(
+        configuration: TarqixConfiguration(routingPolicy: .localFirst, securityProfile: .enterprise),
+        providers: [MockCloud()],
+        hostAuthorizationContext: hostCtx
+    )
+    await #expect(throws: TarqixError.permissionDenied(
+        toolName: "rag:other_tenant",
+        reason: "RAG namespace 'other_tenant' is not permitted by host authorization context."
+    )) {
+        _ = try await agent.execute(TarqixRequest(input: "hello", metadata: ["rag_namespace": "other_tenant"]))
+    }
+    await #expect(throws: TarqixError.unsupportedIntent("hello")) {
+        _ = try await agent.execute("hello")
+    }
 }

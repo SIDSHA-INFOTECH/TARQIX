@@ -145,8 +145,11 @@ public actor TarqixPluginRegistry {
         approvedIDs.insert(pluginID)
     }
 
-    public func revokeApproval(pluginID: String) {
+    public func revokeApproval(pluginID: String, in agent: TarqixAgent? = nil) async {
         approvedIDs.remove(pluginID)
+        if let agent {
+            _ = await disable(pluginID: pluginID, in: agent)
+        }
     }
 
     public func install(_ plugin: TarqixPlugin, into agent: TarqixAgent) async throws {
@@ -206,9 +209,16 @@ public actor TarqixPluginRegistry {
         }
     }
 
-    /// Unregisters a plugin's tools and hooks and releases its namespace.
+    /// Unregisters a plugin's tools and hooks and releases its namespace, rejecting if another installed plugin depends on it.
     @discardableResult
-    public func uninstall(pluginID: String, from agent: TarqixAgent) async -> Bool {
+    public func uninstall(pluginID: String, from agent: TarqixAgent) async throws -> Bool {
+        for (otherID, otherRecord) in registeredPlugins where otherID != pluginID {
+            if otherRecord.manifest.dependencies.contains(pluginID) {
+                throw TarqixError.invalidInput(
+                    "Cannot uninstall plugin '\(pluginID)' while '\(otherID)' depends on it."
+                )
+            }
+        }
         guard let record = registeredPlugins.removeValue(forKey: pluginID) else {
             return false
         }

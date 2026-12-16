@@ -115,14 +115,12 @@ public actor TarqixToolRegistry {
             )
         }
 
-        if !tool.inputSchema.schemaProperties.isEmpty || !tool.inputSchema.required.isEmpty {
-            let schemaErrors = tool.inputSchema.validate(.object(structuredArguments))
-            if !schemaErrors.isEmpty {
-                throw TarqixError.invalidToolArguments(
-                    toolName: toolName,
-                    reason: schemaErrors.joined(separator: "; ")
-                )
-            }
+        let schemaErrors = tool.inputSchema.validate(.object(structuredArguments))
+        if !schemaErrors.isEmpty {
+            throw TarqixError.invalidToolArguments(
+                toolName: toolName,
+                reason: schemaErrors.joined(separator: "; ")
+            )
         }
 
         let permitted = await permissionEvaluator.isPermitted(

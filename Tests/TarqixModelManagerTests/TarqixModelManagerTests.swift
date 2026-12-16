@@ -87,3 +87,31 @@ private actor RuntimeProbe: TarqixModelRuntime {
             sha256: String(repeating: "0", count: 64), bytes: 10, authorized: true)
     }
 }
+
+@Test func deviceCapabilityTiersRespondToThermalAndMemory() {
+    let lowMem = TarqixDeviceCapabilities(
+        physicalMemoryMB: 2048,
+        thermalState: .nominal,
+        isLowPowerModeEnabled: false,
+        supportsFoundationModels: false
+    )
+    #expect(lowMem.tier == .deterministicOnly)
+    #expect(lowMem.recommendedMaxModelMemoryMB == 0)
+
+    let criticalThermal = TarqixDeviceCapabilities(
+        physicalMemoryMB: 16384,
+        thermalState: .critical,
+        isLowPowerModeEnabled: false,
+        supportsFoundationModels: true
+    )
+    #expect(criticalThermal.tier == .deterministicOnly)
+
+    let accelerated = TarqixDeviceCapabilities(
+        physicalMemoryMB: 8192,
+        thermalState: .nominal,
+        isLowPowerModeEnabled: false,
+        supportsFoundationModels: true
+    )
+    #expect(accelerated.tier == .onDeviceAccelerated)
+    #expect(accelerated.recommendedMaxModelMemoryMB > 0)
+}
