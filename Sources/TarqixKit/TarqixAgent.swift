@@ -27,6 +27,7 @@ public actor TarqixAgent {
     public let models: TarqixModelManager
     public let memory: TarqixInMemoryStore
     public let hooks: TarqixHookRegistry
+    public let audit: TarqixAuditLogger
     nonisolated public var toolRegistry: TarqixToolRegistry { registry }
     private let registry: TarqixToolRegistry
     private let localProvider: TarqixLocalProvider
@@ -53,6 +54,7 @@ public actor TarqixAgent {
         self.memory = TarqixInMemoryStore()
         let hooks = TarqixHookRegistry()
         self.hooks = hooks
+        self.audit = TarqixAuditLogger()
         self.localProvider = TarqixLocalProvider(rules: localRules)
         self.promptRefiner = TarqixPromptRefiner(context: promptContext)
         self.orchestrator = TarqixOrchestrator(registry: registry, configuration: configuration, journal: journal, hookRegistry: hooks)
@@ -147,7 +149,23 @@ public actor TarqixAgent {
         let start = ContinuousClock.now
         try Task.checkCancellation()
 
+        await audit.record(TarqixAuditEvent(
+            requestID: request.id,
+            sessionID: request.sessionID,
+            category: .request,
+            action: "execute",
+            outcome: "started"
+        ))
+
         if case .block(let reason) = await hooks.evaluate(event: .beforeRequest, context: ["requestID": request.id.uuidString]) {
+            await audit.record(TarqixAuditEvent(
+                requestID: request.id,
+                sessionID: request.sessionID,
+                category: .hook,
+                action: "beforeRequest",
+                outcome: "blocked",
+                metadata: ["reason": reason]
+            ))
             throw TarqixError.permissionDenied(toolName: "request", reason: reason)
         }
 
@@ -212,6 +230,17 @@ public actor TarqixAgent {
             + Double(elapsed.components.attoseconds) / 1_000_000_000_000_000.0
 
         let combinedText = toolResults.map(\.summary).joined(separator: "\n")
+
+        await audit.record(TarqixAuditEvent(
+            requestID: request.id,
+            sessionID: request.sessionID,
+            planID: plan.id,
+            category: .request,
+            action: "execute",
+            outcome: "completed",
+            durationMilliseconds: ms,
+            metadata: ["providerID": localProvider.id, "toolCount": String(toolResults.count)]
+        ))
 
         return TarqixResponse(
             requestID: request.id,

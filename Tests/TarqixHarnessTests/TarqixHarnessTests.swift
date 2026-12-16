@@ -7,6 +7,7 @@
 //  SPDX-License-Identifier: GPL-3.0-only
 //
 
+import Foundation
 import Testing
 import TarqixCore
 import TarqixTools
@@ -149,4 +150,26 @@ struct TarqixHarnessTests {
     try await registry.register(skill)
     try await registry.activate(skillID: "summarize")
     #expect(await registry.activeSkills().map(\.id) == ["summarize"])
+}
+
+@Test func auditLoggerRedactsSensitiveMetadataAndBoundsCapacity() async throws {
+    let logger = TarqixAuditLogger(maxEvents: 2)
+    let reqID = UUID()
+    await logger.record(TarqixAuditEvent(
+        requestID: reqID,
+        category: .authorization,
+        action: "tokenCheck",
+        outcome: "allowed",
+        metadata: ["apiKey": "sk-secret-123", "tool": "create_task"]
+    ))
+    await logger.record(TarqixAuditEvent(requestID: reqID, category: .tool, action: "step1", outcome: "ok"))
+    await logger.record(TarqixAuditEvent(requestID: reqID, category: .tool, action: "step2", outcome: "ok"))
+
+    let all = await logger.events()
+    #expect(all.count == 2)
+    #expect(all.map(\.action) == ["step1", "step2"])
+
+    let redacted = TarqixAuditEvent.redact(["Authorization": "Bearer abc", "tool": "ping"])
+    #expect(redacted["Authorization"] == "[REDACTED]")
+    #expect(redacted["tool"] == "ping")
 }

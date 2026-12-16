@@ -5,14 +5,14 @@
 | Milestone | Description | Status | Evidence Level |
 |---|---|---|---|
 | M00 | Development ADK & Canonical Spec | `INTEGRATED` | Canonical spec, `.agents/skills/` (5 skills), `.agents/agents/` (5 specialist definitions), and `Scripts/ADK/` (`session-init.sh`, `secret-scan.sh`, `architecture-boundary-check.sh`, `pre-commit-check.sh`) |
-| M01 | Repo Audit, Baseline Validation, Dual-Licensing Review | `PARTIAL` | Baseline builds & passes tests; licensing review drafted, legal approval pending |
+| M01 | Repo Audit, Baseline Validation, Dual-Licensing Review | `PARTIAL` | Baseline builds & passes tests; `LICENSING.md`, `COMMERCIAL_LICENSING.md` (draft), `CLA.md` (draft), `CONTRIBUTING.md`, `THIRD_PARTY_NOTICES.md` added; legal approval pending |
 | M02 | Unified Pipeline, Agent Definitions, JSON Schema | `INTEGRATED` | `TarqixAgent` routes unmatched local intents through `TarqixProviderRouter` + RAG/tool declarations; recursive `TarqixJSONSchema` with fractional integer rejection & bounds |
 | M03 | Provider Improvements, Routing, Streaming | `PARTIAL` | `TarqixStructuredGenerationProvider`, `TarqixGenerationRequest`/`Response`/`Event`, and policy-aware `TarqixProviderRouter` unit-tested; live cloud/FoundationModels integration pending |
 | M04 | Enterprise Security, Runtime Hooks, Egress Policies | `INTEGRATED` | All 13 hook events, `.requireConfirmation`, deadlines, unregister, `TarqixAgentPermissionMode` (`.denyAll`/`.allowlist`/`.allowAll`), and `responseGenerationFailed` mutation preservation tested |
 | M05 | Persistent Memory, Agentic RAG, Runtime Skills | `PARTIAL` | `TarqixMemory`, `TarqixRAG`, and host-approved `TarqixSkillRegistry` unit-tested; full grounded-answer evals pending |
 | M06 | Execution Harness, Durable Workflows, Specialists | `PARTIAL` | `TarqixHarness`, `TarqixMutationJournal`, and `TarqixAgentSupervisor` (bounded depth & cycle detection) unit-tested; multi-agent workflow recovery pending |
 | M07 | MCP Client Interoperability (JSON-RPC 2.0 HTTP + registry bridge; URLProtocol-tested) | `INTEGRATED` | `TarqixHTTPMCPTransport` preserves `inputSchema`, typed JSON args, `isError`, JSON-RPC ID correlation, SSE, HTTPS enforcement, and `TarqixAgent.registerMCPTools`; live external MCP server test pending |
-| M08 | Observability, Evaluations, Benchmarks | `IN_PROGRESS` | `TarqixEvaluations` & synthetic benchmarks exist; full observability & grounded evals pending |
+| M08 | Observability, Evaluations, Benchmarks | `INTEGRATED` | `TarqixAuditLogger` (redacted, bounded, wired into `TarqixAgent.audit`) & `TarqixEvaluationMetrics.evaluateActions` with `TarqixEvalThresholds` unit-tested; 50k/100k benchmarks pending |
 | M09 | TARQIX AI Reference App, Voice, Diagnostics | `PARTIAL` | macOS SwiftUI app builds & runs; physical-device voice & UIKit example pending |
 | M10 | Production Validation, CI/CD, DocC, Release | `IN_PROGRESS` | CI workflow exists; DocC, API stability & release gates pending |
 | M11 | Optional SPM Plugin Architecture | `INTEGRATED` | `TarqixPluginRegistry` with `TarqixPluginRegistrationContext`, namespace enforcement, rollback on partial failure, disable/uninstall, and SDK/dependency checks unit-tested |
