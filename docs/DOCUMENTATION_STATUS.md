@@ -1,7 +1,7 @@
 # Documentation Status
 
 - **Branch**: `feat/adk-hooks-mcp-a2a-plugins`
-- **Base Commit**: `bc36c5b` (plus ADK, `TarqixSecurityProfile`, `TarqixSkillRegistry`, `TarqixAgentSupervisor`, and `TarqixHTTPA2ATransport` updates)
+- **Base Commit**: `32e9d1e` (Stage 1–5 hardening, observability, grounded evals, UIKit target, licensing checklist, CI/DocC)
 - **Scope**: Full repository documentation synchronization (`README.md`, `CHANGELOG.md`, `docs/`)
 
 ## Verified Coverage

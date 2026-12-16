@@ -1,11 +1,11 @@
-# TARQIX working checkpoint — 2026-12-11
+# TARQIX working checkpoint — 2026-12-17
 
-Branch: `codex/tarqix-implementation`
-Commit: `502d79e` before this documentation follow-up
-Base: `main` at `b92958e`
+Branch: `feat/adk-hooks-mcp-a2a-plugins`
+Commit: `32e9d1e` (plus doc sync)
+Base: `main`
 
-The root package builds and its 59-test suite passes. The reference app builds for macOS and generic iOS Simulator. The optional `Packages/TarqixMLX` package builds with Xcode Metal and has passing real Qwen3 generation and bge-micro-v2 embedding validation.
+The root `TarqixKit` package builds and passes all macOS `xcodebuild test` suites. Both reference examples (`Examples/TarqixAI` and `Examples/TarqixUIKit`) build cleanly, `xcodebuild docbuild` succeeds, `./Scripts/ADK/pre-commit-check.sh` passes, and the 50,000-record synthetic RAG benchmark is completed and recorded in `docs/VALIDATION_REPORT.md`.
 
-M6 llama.cpp/GGUF is `APPROVED_DEFERRED` and excluded from v1 acceptance. Existing deferred work remains preserved outside the root dependency graph.
+`llama.cpp`/GGUF remains `APPROVED_DEFERRED` and excluded from v1 acceptance. `Packages/TarqixMLX` remains optional outside the root dependency graph.
 
-Open gates are physical-device validation, broader grounded-generation evaluation, Foundation Models runtime validation, 50,000-record and memory benchmarks, binary-size measurement, and final third-party distribution review. See `docs/REQUIREMENT_TRACEABILITY.md` and `docs/VALIDATION_REPORT.md`.
+Open external gates are physical iOS/macOS device validation (Voice STT/TTS & Apple Foundation Models), live external MCP/A2A server interoperability, live paid cloud-provider runs, memory/binary-size profiling on device, and legal counsel sign-off on `COMMERCIAL_LICENSING.md` / `CLA.md`. See `docs/REQUIREMENT_TRACEABILITY.md`, `docs/IMPLEMENTATION_TRACKER.md`, `docs/LICENSING_APPROVAL_CHECKLIST.md`, and `docs/VALIDATION_REPORT.md`.
