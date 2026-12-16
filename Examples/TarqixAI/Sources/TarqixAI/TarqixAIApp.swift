@@ -70,6 +70,8 @@ final class TarqixViewModel {
     var completedTaskIDs: Set<UUID> = []
     var notes: [String] = []
     var lastResponse: TarqixResponse?
+    var auditEvents: [TarqixAuditEvent] = []
+    var exportedAuditJSON: String?
     var knowledgeQuery: String = ""
     var knowledgeResults: [TarqixRetrievalResult] = []
     var registeredModels: [TarqixModelDescriptor] = []
@@ -390,6 +392,17 @@ final class TarqixViewModel {
         guard !q.isEmpty else { return }
         knowledgeResults = (try? await agent.rag.retrieve(query: q, topK: 3)) ?? []
     }
+
+    func refreshAuditLogs() async {
+        auditEvents = await agent.audit.events()
+    }
+
+    func exportAuditJSON() async {
+        if let data = try? await agent.audit.exportRedactedJSON(),
+           let json = String(data: data, encoding: .utf8) {
+            exportedAuditJSON = json
+        }
+    }
 }
 
 struct ContentView: View {
@@ -446,19 +459,57 @@ struct ContentView: View {
 
     private var inspectorTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Agent Inspector")
-                .font(.title3.bold())
+            HStack {
+                Text("Agent Inspector")
+                    .font(.title3.bold())
+                Spacer()
+                Button("Refresh Audit") {
+                    Task { await viewModel.refreshAuditLogs() }
+                }
+                .buttonStyle(.bordered)
+                Button("Export Redacted JSON") {
+                    Task { await viewModel.exportAuditJSON() }
+                }
+                .buttonStyle(.borderedProminent)
+            }
             if let response = viewModel.lastResponse {
                 TarqixAgentInspectorView(response: response)
             } else {
                 Text("Run a command in Chat to inspect execution details.")
                     .foregroundStyle(.secondary)
             }
+            if !viewModel.auditEvents.isEmpty {
+                Text("Audit Timeline (\(viewModel.auditEvents.count))")
+                    .font(.headline)
+                List(viewModel.auditEvents.reversed()) { event in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("[\(event.category.rawValue)] \(event.action) → \(event.outcome)")
+                            .font(.caption.monospaced().bold())
+                        Text("req: \(event.requestID.uuidString.prefix(8))")
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .frame(maxHeight: 220)
+            }
+            if let json = viewModel.exportedAuditJSON {
+                ScrollView {
+                    Text(json)
+                        .font(.caption2.monospaced())
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 160)
+                .padding(8)
+                .background(Color(red: 0.063, green: 0.106, blue: 0.188))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            }
             Spacer()
         }
         .padding()
         .background(Color(red: 0.031, green: 0.055, blue: 0.11))
         .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
+        .task { await viewModel.refreshAuditLogs() }
     }
 
     private var knowledgeTab: some View {

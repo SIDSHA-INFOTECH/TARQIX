@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Development ADK**: `docs/MASTER_IMPLEMENTATION_SPEC.md`, `GEMINI.md`, `docs/IMPLEMENTATION_TRACKER.md`, `docs/REQUIREMENT_TRACEABILITY.md`, `docs/ROADMAP.md`, `docs/LICENSING_REVIEW.md`, `.agents/skills/` (5 skills), `.agents/agents/` (5 specialist definitions), and `Scripts/ADK/` (`session-init.sh`, `secret-scan.sh`, `architecture-boundary-check.sh`, `pre-commit-check.sh`).
-- **Security Profiles, Runtime Skills, Supervisor & A2A**: Added `TarqixSecurityProfile`, `TarqixSkillRegistry`, `TarqixAgentSupervisor` (bounded delegation & cycle detection), and `TarqixHTTPA2ATransport` (Agent Card discovery, `tasks/send`/`get`/`cancel`, trust registry, depth limits, HTTPS enforcement, and remote delegation hooks).
+- **Observability, Evaluations & Licensing**: Added `TarqixAuditLogger` (`TarqixHarness`, wired into `TarqixAgent.audit` and `Examples/TarqixAI` Inspector with redacted JSON export), `TarqixEvaluationMetrics.evaluateActions` (`TarqixEvaluations`), `Examples/TarqixUIKit/TarqixUIKitViewController.swift`, and Phase 15 dual-licensing/CLA drafts (`LICENSING.md`, `COMMERCIAL_LICENSING.md`, `CONTRIBUTING.md`, `CLA.md`, `THIRD_PARTY_NOTICES.md`).
 - **Agent Definitions & Hooks**: `TarqixAgentDefinition`, `TarqixJSONSchema` (`TarqixCore`), and `TarqixHookRegistry` / `TarqixRuntimeHook` (`TarqixHarness`).
 - **Runtime Plugins (`TarqixKit`)**: `TarqixPluginManifest`, `TarqixPlugin`, and `TarqixPluginRegistry` with host approval and namespace isolation.
 - **MCP & A2A Clients**: `TarqixMCPClient` (`TarqixTools`) and `TarqixA2AClient` (`TarqixAgents`) gated by host permission policies.
