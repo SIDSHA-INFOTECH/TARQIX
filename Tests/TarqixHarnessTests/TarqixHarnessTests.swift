@@ -172,4 +172,8 @@ struct TarqixHarnessTests {
     let redacted = TarqixAuditEvent.redact(["Authorization": "Bearer abc", "tool": "ping"])
     #expect(redacted["Authorization"] == "[REDACTED]")
     #expect(redacted["tool"] == "ping")
+
+    let otlp = try await logger.exportOpenTelemetryJSON()
+    let otlpString = String(data: otlp, encoding: .utf8) ?? ""
+    #expect(otlpString.contains("tarqix.outcome"))
 }

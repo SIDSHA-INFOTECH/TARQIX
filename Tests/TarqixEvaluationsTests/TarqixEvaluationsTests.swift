@@ -80,5 +80,7 @@ struct TarqixEvaluationsTests {
     ]
     let report = TarqixEvaluationMetrics.evaluateActions(cases: cases, observations: obs)
     #expect(report.groundedCitationRate == 0.0)
+    #expect(report.intentAccuracy == nil)
+    #expect(report.sampleCounts["citation"] == 1)
     #expect(!report.meets(TarqixEvalThresholds()))
 }

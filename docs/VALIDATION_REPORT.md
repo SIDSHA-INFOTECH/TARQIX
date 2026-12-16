@@ -61,8 +61,8 @@ The authorized TaylorAI/bge-micro-v2 asset was verified at 34,785,664 bytes with
 ## Feature Branch Gap-Closure Validation (`feat/adk-hooks-mcp-a2a-plugins`)
 
 - **Baseline Commit**: `bc36c5b`
-- **Root Test Suite (`xcodebuild test -scheme TarqixKit-Package -destination 'platform=macOS'`)**: `** TEST SUCCEEDED **` (exit code 0), including Phase 01–09 regression tests for hook `requireConfirmation`/deadlines, `responseGenerationFailed` mutation preservation, `TarqixAgentPermissionMode.denyAll`, transactional plugin rollback/disable/uninstall, recursive `TarqixJSONSchema` fractional-integer rejection, `TarqixProviderRouter` fallback, MCP `inputSchema`/typed-args/`isError`/ID-correlation/HTTPS checks, `TarqixSkillRegistry`, `TarqixAgentSupervisor` bounded delegation/cycle detection, and `TarqixA2AClient` trust/depth limits.
-- **Reference App (`swift build --package-path Examples/TarqixAI`)**: `Build complete!` (exit code 0).
+- **Root Test Suite (`xcodebuild test -scheme TarqixKit-Package -destination 'platform=macOS'`)**: `** TEST SUCCEEDED **` (exit code 0), including Stage 1 & Stage 2 regression tests for structured `TarqixJSONValue` args/schemas end-to-end, malformed provider tool-call rejection, restricted `toolRegistry`, RAG namespace/tenant isolation, verified tool responses, stream deduplication, A2A state/auth hardening, MCP `protocolVersion` check, plugin context closure, OTLP span export, and grounded/zero-sample evaluation metrics.
+- **Reference Apps (`swift build --package-path Examples/TarqixAI` & `swift build --package-path Examples/TarqixUIKit`)**: `Build complete!` (exit code 0).
 - **ADK Pre-Commit (`./Scripts/ADK/pre-commit-check.sh`)**: Passed (0 secret findings, architecture boundary checks passed, SPDX header check passed).
 - **50,000-Record Release Benchmark (`TARQIX_BENCHMARK=1 swift test -c release --filter retrievalBenchmarks`, 64-dim synthetic vectors on arm64 macOS)**:
   - `Native SQLite` (50,000 docs): `71,711 docs/s`, `30,871,552 bytes`, `p50 = 136.383 ms`, `p95 = 149.492 ms`

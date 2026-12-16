@@ -86,9 +86,19 @@ public struct TarqixAuditEvent: Sendable, Codable, Equatable, Identifiable {
 
 /// Bounded, privacy-preserving audit & observability event store.
 public actor TarqixAuditLogger {
+    public struct OTLPSpan: Sendable, Codable, Equatable {
+        public let traceID: String
+        public let spanID: String
+        public let name: String
+        public let startTimeUnixNano: UInt64
+        public let endTimeUnixNano: UInt64
+        public let attributes: [String: String]
+    }
+
     private let maxEvents: Int
     private var storage: [TarqixAuditEvent] = []
     private let logger = Logger(subsystem: "com.sidshainfotech.tarqix", category: "audit")
+    private let signposter = OSSignposter(subsystem: "com.sidshainfotech.tarqix", category: "audit")
 
     public init(maxEvents: Int = 1000) {
         self.maxEvents = max(1, maxEvents)
@@ -99,6 +109,7 @@ public actor TarqixAuditLogger {
             storage.removeFirst(storage.count - maxEvents + 1)
         }
         storage.append(event)
+        signposter.emitEvent("tarqix.audit", "\(event.category.rawValue, privacy: .public):\(event.action, privacy: .public)")
         logger.debug("[\(event.category.rawValue, privacy: .public)] \(event.action, privacy: .public) -> \(event.outcome, privacy: .public)")
     }
 
@@ -118,6 +129,29 @@ public actor TarqixAuditLogger {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return try encoder.encode(storage)
+    }
+
+    /// Exports bounded, redacted OpenTelemetry-compatible span records for host-controlled telemetry pipelines.
+    public func exportOpenTelemetryJSON() throws -> Data {
+        let spans = storage.map { event -> OTLPSpan in
+            let startNs = UInt64(max(0, event.timestamp.timeIntervalSince1970) * 1_000_000_000)
+            let durationNs = UInt64(max(0, event.durationMilliseconds ?? 0) * 1_000_000)
+            var attrs = event.metadata
+            attrs["tarqix.category"] = event.category.rawValue
+            attrs["tarqix.outcome"] = event.outcome
+            if let sessionID = event.sessionID { attrs["tarqix.session_id"] = sessionID }
+            return OTLPSpan(
+                traceID: event.requestID.uuidString.replacingOccurrences(of: "-", with: ""),
+                spanID: String(event.id.uuidString.replacingOccurrences(of: "-", with: "").prefix(16)),
+                name: "\(event.category.rawValue).\(event.action)",
+                startTimeUnixNano: startNs,
+                endTimeUnixNano: startNs + durationNs,
+                attributes: attrs
+            )
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(spans)
     }
 
     public func clear() {

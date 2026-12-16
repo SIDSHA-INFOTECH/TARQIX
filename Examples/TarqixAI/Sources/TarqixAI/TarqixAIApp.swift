@@ -434,7 +434,38 @@ struct ContentView: View {
 
             modelsTab
                 .tabItem { Label("Models", systemImage: "cpu.fill") }
+
+            settingsTab
+                .tabItem { Label("Settings", systemImage: "lock.shield.fill") }
         }
+    }
+
+    private var settingsTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Security, Privacy & Licensing")
+                .font(.title3.bold())
+            GroupBox("Runtime Posture") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Security Profile: offlineFirst (Deny-by-default)")
+                    Text("Routing Policy: localOnly (Zero silent cloud egress)")
+                    Text("Audit Redaction: Enabled (Credentials & tokens masked)")
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            GroupBox("Licensing") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Community License: GPL-3.0-only")
+                    Text("Commercial Dual-Licensing: Draft pending legal approval")
+                }
+                .font(.subheadline)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Spacer()
+        }
+        .padding()
+        .background(Color(red: 0.031, green: 0.055, blue: 0.11))
+        .foregroundStyle(Color(red: 0.973, green: 0.98, blue: 0.988))
     }
 
     private var modelsTab: some View {
