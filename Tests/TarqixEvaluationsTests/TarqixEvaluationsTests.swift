@@ -70,3 +70,15 @@ struct TarqixEvaluationsTests {
     #expect(report.groundedCitationRate == 1.0)
     #expect(report.meets(TarqixEvalThresholds()))
 }
+
+@Test func groundedEvaluationDetectsMissingCitations() {
+    let cases = [
+        TarqixActionEvalCase(input: "What is TARQIX?", expectedCitationIDs: ["doc-arch"])
+    ]
+    let obs = [
+        TarqixActionEvalObservation(citedIDs: [])
+    ]
+    let report = TarqixEvaluationMetrics.evaluateActions(cases: cases, observations: obs)
+    #expect(report.groundedCitationRate == 0.0)
+    #expect(!report.meets(TarqixEvalThresholds()))
+}
