@@ -19,6 +19,7 @@ public struct TarqixExecutionStep: Sendable, Equatable, Identifiable {
     public let intent: TarqixIntent
     public let toolName: String
     public let arguments: [String: String]
+    public let structuredArguments: [String: TarqixJSONValue]
     public let requiresConfirmation: Bool
 
     public init(
@@ -34,6 +35,27 @@ public struct TarqixExecutionStep: Sendable, Equatable, Identifiable {
         self.intent = intent
         self.toolName = toolName
         self.arguments = arguments
+        self.structuredArguments = arguments.mapValues { .string($0) }
+        self.requiresConfirmation = requiresConfirmation
+    }
+
+    public init(
+        id: UUID = UUID(),
+        index: Int,
+        intent: TarqixIntent,
+        toolName: String,
+        structuredArguments: [String: TarqixJSONValue],
+        requiresConfirmation: Bool = false
+    ) {
+        self.id = id
+        self.index = index
+        self.intent = intent
+        self.toolName = toolName
+        self.structuredArguments = structuredArguments
+        self.arguments = structuredArguments.compactMapValues { value in
+            if case .string(let s) = value { return s }
+            return nil
+        }
         self.requiresConfirmation = requiresConfirmation
     }
 }
@@ -89,7 +111,7 @@ public struct TarqixConfirmationRequest: Sendable, Equatable {
 public actor TarqixOrchestrator {
     private struct Action: Encodable {
         let tool: String
-        let arguments: [String: String]
+        let arguments: [String: TarqixJSONValue]
         let confirmation: Bool
         let effect: TarqixToolSideEffect
     }
@@ -202,7 +224,7 @@ public actor TarqixOrchestrator {
             guard let registered = await registry.tool(named: step.toolName) else {
                 throw TarqixError.toolNotFound(step.toolName)
             }
-            actions.append(Action(tool: step.toolName, arguments: step.arguments,
+            actions.append(Action(tool: step.toolName, arguments: step.structuredArguments,
                                   confirmation: step.requiresConfirmation || registered.requiresConfirmation,
                                   effect: registered.sideEffect))
         }
@@ -258,7 +280,7 @@ public actor TarqixOrchestrator {
                 try await journal.save(requestID: plan.id, plan: fingerprintInput,
                                        state: .executing, completedSteps: history.count)
                 let step = plan.steps[history.count]
-                return .invokeTool(toolName: step.toolName, arguments: step.arguments)
+                return .invokeStructuredTool(toolName: step.toolName, arguments: step.structuredArguments)
             }
             try await journal.save(requestID: plan.id, plan: fingerprintInput,
                                    state: .completed, completedSteps: result.toolResults.count)

@@ -135,4 +135,28 @@ struct TarqixAgentsTests {
             _ = try await supervisor.delegate(to: "summarizer", input: "doc", depth: 2)
         }
     }
+
+    @Test("A2A status and cancel require authorization and reject unknown remote states")
+    func a2aStatusCancelAndUnknownState() async throws {
+        struct FailingStateTransport: TarqixA2ATransport {
+            func fetchAgentCard(from url: URL) async throws -> TarqixA2AAgentCard {
+                TarqixA2AAgentCard(id: "r1", name: "R1", endpointURL: url)
+            }
+            func sendTask(to agent: TarqixA2AAgentCard, input: String) async throws -> TarqixA2ATaskResult {
+                TarqixA2ATaskResult(taskID: "t1", state: .completed, outputText: "ok")
+            }
+            func cancelTask(agent: TarqixA2AAgentCard, taskID: String) async throws -> TarqixA2ATaskResult {
+                TarqixA2ATaskResult(taskID: taskID, state: .working, outputText: "still running")
+            }
+        }
+        let card = TarqixA2AAgentCard(id: "r1", name: "R1", endpointURL: URL(string: "https://agent.local/a2a")!)
+        let client = TarqixA2AClient(transport: FailingStateTransport(), routingPolicy: .localFirst)
+
+        await #expect(throws: TarqixError.permissionDenied(toolName: "a2a:status:r1", reason: "Remote A2A status query is not authorized.")) {
+            _ = try await client.taskStatus(agent: card, taskID: "t1")
+        }
+        await #expect(throws: TarqixError.toolExecutionFailed(toolName: "a2a:cancel:r1", reason: "Remote agent returned state 'working' instead of 'cancelled'.")) {
+            _ = try await client.cancelTask(agent: card, taskID: "t1", isAuthorized: true)
+        }
+    }
 }

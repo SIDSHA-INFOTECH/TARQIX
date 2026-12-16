@@ -206,7 +206,7 @@ public actor TarqixHTTPMCPTransport: TarqixMCPTransport {
     }
 
     public func listTools(server: TarqixMCPServerDescriptor) async throws -> [TarqixMCPToolDescriptor] {
-        _ = try await sendJSONRPC(
+        let initResult = try await sendJSONRPC(
             serverID: server.id,
             to: server.endpointURL,
             method: "initialize",
@@ -216,6 +216,14 @@ public actor TarqixHTTPMCPTransport: TarqixMCPTransport {
                 "clientInfo": .object(["name": .string("TarqixKit"), "version": .string("0.11.0")])
             ])
         )
+        guard case .object(let initObj) = initResult,
+              case .string(let negotiatedVersion) = initObj["protocolVersion"],
+              !negotiatedVersion.isEmpty else {
+            throw TarqixError.toolExecutionFailed(
+                toolName: "initialize",
+                reason: "MCP server did not return a valid protocolVersion."
+            )
+        }
         try await sendNotification(serverID: server.id, to: server.endpointURL, method: "notifications/initialized")
         let response = try await sendJSONRPC(serverID: server.id, to: server.endpointURL, method: "tools/list", params: .object([:]))
         guard case .object(let result) = response,

@@ -98,10 +98,14 @@ public struct TarqixOpenAIProvider: TarqixStructuredGenerationProvider, Sendable
                       let name = fn["name"] as? String else { continue }
                 let callID = (call["id"] as? String) ?? UUID().uuidString
                 var parsedArgs: [String: TarqixJSONValue] = [:]
-                if let argString = fn["arguments"] as? String,
-                   let argData = argString.data(using: .utf8),
-                   let decoded = try? JSONDecoder().decode([String: TarqixJSONValue].self, from: argData) {
+                if let argString = fn["arguments"] as? String {
+                    guard let argData = argString.data(using: .utf8),
+                          let decoded = try? JSONDecoder().decode([String: TarqixJSONValue].self, from: argData) else {
+                        throw TarqixError.invalidInput("Malformed tool call arguments for '\(name)'.")
+                    }
                     parsedArgs = decoded
+                } else if fn["arguments"] != nil {
+                    throw TarqixError.invalidInput("Malformed tool call arguments for '\(name)'.")
                 }
                 toolCalls.append(TarqixToolCall(id: callID, toolName: name, arguments: parsedArgs))
             }

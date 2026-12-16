@@ -18,6 +18,7 @@ public struct TarqixAnyTool: Sendable {
     public let sideEffect: TarqixToolSideEffect
     public let confirmationPolicy: TarqixToolConfirmationPolicy
     public let requiredArguments: [String]
+    public let inputSchema: TarqixJSONSchema
     public let timeoutSeconds: Double
     package let registrationID = UUID()
     public var requiresConfirmation: Bool {
@@ -44,6 +45,7 @@ public struct TarqixAnyTool: Sendable {
         self.sideEffect = tool.sideEffect
         self.confirmationPolicy = tool.confirmationPolicy
         self.requiredArguments = tool.requiredArguments
+        self.inputSchema = tool.inputSchema
         self.timeoutSeconds = tool.timeoutSeconds
         self.prepareHandler = { data in
             let decoder = JSONDecoder()
@@ -103,6 +105,7 @@ public struct TarqixTool<Input: Codable & Sendable, Output: Codable & Sendable>:
     public let sideEffect: TarqixToolSideEffect
     public let confirmationPolicy: TarqixToolConfirmationPolicy
     public let requiredArguments: [String]
+    public let inputSchema: TarqixJSONSchema
     public let timeoutSeconds: Double
     public let handler: @Sendable (Input) async throws -> Output
     public let summaryBuilder: (@Sendable (Output) -> String)?
@@ -114,6 +117,7 @@ public struct TarqixTool<Input: Codable & Sendable, Output: Codable & Sendable>:
         sideEffect: TarqixToolSideEffect = .localMutation,
         confirmationPolicy: TarqixToolConfirmationPolicy = .none,
         requiredArguments: [String] = [],
+        inputSchema: TarqixJSONSchema? = nil,
         timeoutSeconds: Double = 15.0,
         summaryBuilder: (@Sendable (Output) -> String)? = nil,
         handler: @escaping @Sendable (Input) async throws -> Output
@@ -124,6 +128,11 @@ public struct TarqixTool<Input: Codable & Sendable, Output: Codable & Sendable>:
         self.sideEffect = sideEffect
         self.confirmationPolicy = confirmationPolicy
         self.requiredArguments = requiredArguments
+        self.inputSchema = inputSchema ?? TarqixJSONSchema(
+            type: "object",
+            schemaProperties: Dictionary(uniqueKeysWithValues: requiredArguments.map { ($0, TarqixJSONSchema(type: "string")) }),
+            required: requiredArguments
+        )
         self.timeoutSeconds = timeoutSeconds.isFinite ? min(86_400, max(0.5, timeoutSeconds)) : 15
         self.summaryBuilder = summaryBuilder
         self.handler = handler

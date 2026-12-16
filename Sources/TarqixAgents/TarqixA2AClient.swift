@@ -153,9 +153,13 @@ public struct TarqixHTTPA2ATransport: TarqixA2ATransport, Sendable {
         if case .string(let tid) = result["taskID"] { taskID = tid }
         else if case .string(let tid) = result["id"] { taskID = tid }
         else { taskID = reqID }
-        let stateRaw: String
-        if case .string(let s) = result["state"] { stateRaw = s } else { stateRaw = "completed" }
-        let state = TarqixA2ATaskState(rawValue: stateRaw) ?? .completed
+        guard case .string(let stateRaw) = result["state"],
+              let state = TarqixA2ATaskState(rawValue: stateRaw) else {
+            throw TarqixError.toolExecutionFailed(
+                toolName: method,
+                reason: "Missing or unknown A2A task state in remote response."
+            )
+        }
         let outputText: String
         if case .string(let t) = result["outputText"] { outputText = t } else { outputText = "" }
         return TarqixA2ATaskResult(taskID: taskID, state: state, outputText: outputText)
@@ -251,13 +255,40 @@ public actor TarqixA2AClient {
         return result
     }
 
-    public func taskStatus(agent: TarqixA2AAgentCard, taskID: String) async throws -> TarqixA2ATaskResult {
+    public func taskStatus(
+        agent: TarqixA2AAgentCard,
+        taskID: String,
+        isAuthorized: Bool = false
+    ) async throws -> TarqixA2ATaskResult {
         try ensureRemoteAllowed(operation: "a2a:status:\(agent.id)", url: agent.endpointURL)
+        guard isAuthorized || trustedAgentIDs.contains(agent.id) else {
+            throw TarqixError.permissionDenied(
+                toolName: "a2a:status:\(agent.id)",
+                reason: "Remote A2A status query is not authorized."
+            )
+        }
         return try await transport.getTask(agent: agent, taskID: taskID)
     }
 
-    public func cancelTask(agent: TarqixA2AAgentCard, taskID: String) async throws -> TarqixA2ATaskResult {
+    public func cancelTask(
+        agent: TarqixA2AAgentCard,
+        taskID: String,
+        isAuthorized: Bool = false
+    ) async throws -> TarqixA2ATaskResult {
         try ensureRemoteAllowed(operation: "a2a:cancel:\(agent.id)", url: agent.endpointURL)
-        return try await transport.cancelTask(agent: agent, taskID: taskID)
+        guard isAuthorized || trustedAgentIDs.contains(agent.id) else {
+            throw TarqixError.permissionDenied(
+                toolName: "a2a:cancel:\(agent.id)",
+                reason: "Remote A2A task cancellation is not authorized."
+            )
+        }
+        let result = try await transport.cancelTask(agent: agent, taskID: taskID)
+        guard result.state == .cancelled else {
+            throw TarqixError.toolExecutionFailed(
+                toolName: "a2a:cancel:\(agent.id)",
+                reason: "Remote agent returned state '\(result.state.rawValue)' instead of 'cancelled'."
+            )
+        }
+        return result
     }
 }

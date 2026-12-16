@@ -97,4 +97,11 @@ struct TarqixProviderTests {
     #expect(gemini.finishReason == .toolCalls)
     #expect(gemini.toolCalls.first?.toolName == "list_tasks")
     #expect(gemini.usage?.totalTokens == 13)
+
+    // Malformed tool-call arguments must be rejected, not silently replaced with [:]
+    #expect(throws: TarqixError.invalidInput("Malformed tool call arguments for 'create_task'.")) {
+        _ = try TarqixOpenAIProvider.decodeResponse(Data(#"""
+        {"choices":[{"message":{"content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"create_task","arguments":"not-valid-json"}}]}}]}
+        """#.utf8))
+    }
 }

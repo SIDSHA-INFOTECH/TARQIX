@@ -45,6 +45,7 @@ public enum TarqixHarnessDecision: Sendable, Equatable {
     case retrieveKnowledge(query: String)
     case requestClarification(String)
     case invokeTool(toolName: String, arguments: [String: String])
+    case invokeStructuredTool(toolName: String, arguments: [String: TarqixJSONValue])
     case awaitConfirmation(toolName: String, summary: String)
     case complete(String)
     case fail(TarqixError)
@@ -199,8 +200,9 @@ public actor TarqixHarnessEngine {
                     sources.append(source)
                 }
             case .invokeTool(let name, let arguments):
+                let structured = arguments.mapValues { TarqixJSONValue.string($0) }
                 guard steps < budget.maxExecutionSteps else { throw TarqixError.invalidInput("Step budget exceeded.") }
-                guard seen.insert(try encoder.encode([name: arguments])).inserted else {
+                guard seen.insert(try encoder.encode([name: structured])).inserted else {
                     throw TarqixError.invalidInput("Repeated-action loop detected for tool '\(name)'.")
                 }
                 guard skill?.allowedTools.contains(name) ?? true else {
@@ -217,7 +219,7 @@ public actor TarqixHarnessEngine {
                     calls += 1
                     transition(.executing, emit)
                     do {
-                        let result = try await registry.dispatch(toolName: name, arguments: arguments,
+                        let result = try await registry.dispatch(toolName: name, structuredArguments: structured,
                                                                  permissionEvaluator: permissionEvaluator) { [history, journal] tool in
                             guard tool.registrationID == registered.registrationID else { throw TarqixError.toolNotFound(name) }
                             let confirmed = try await approve(tool, history)
@@ -227,7 +229,54 @@ public actor TarqixHarnessEngine {
                             try Task.checkCancellation()
                             if tool.sideEffect != .readOnly,
                                let prior = try await journal.reserve(requestID: requestID, step: history.count,
-                                                                     name: name, arguments: arguments) {
+                                                                     name: name, structuredArguments: structured) {
+                                return prior
+                            }
+                            emit(.toolStarted(name))
+                            return nil
+                        }
+                        try Task.checkCancellation()
+                        transition(.verifying, emit)
+                        guard result.success, result.toolName == name else {
+                            throw TarqixError.toolExecutionFailed(toolName: name, reason: "Result verification failed.")
+                        }
+                        history.append(result)
+                        emit(.toolCompleted(result))
+                        break
+                    } catch TarqixError.toolExecutionFailed where registered.sideEffect == .readOnly && retries < budget.maxRetries {
+                        retries += 1
+                    }
+                }
+            case .invokeStructuredTool(let name, let structured):
+                guard steps < budget.maxExecutionSteps else { throw TarqixError.invalidInput("Step budget exceeded.") }
+                guard seen.insert(try encoder.encode([name: structured])).inserted else {
+                    throw TarqixError.invalidInput("Repeated-action loop detected for tool '\(name)'.")
+                }
+                guard skill?.allowedTools.contains(name) ?? true else {
+                    throw TarqixError.permissionDenied(toolName: name, reason: "Tool outside skill scope.")
+                }
+                guard let registered = await registry.tool(named: name) else { throw TarqixError.toolNotFound(name) }
+                if routingPolicy == .localOnly && registered.sideEffect == .externalMutation {
+                    throw TarqixError.permissionDenied(toolName: name, reason: "External mutation forbidden offline.")
+                }
+                steps += 1
+                while true {
+                    try Task.checkCancellation()
+                    guard calls < budget.maxToolCalls else { throw TarqixError.invalidInput("Tool call budget exceeded.") }
+                    calls += 1
+                    transition(.executing, emit)
+                    do {
+                        let result = try await registry.dispatch(toolName: name, structuredArguments: structured,
+                                                                 permissionEvaluator: permissionEvaluator) { [history, journal] tool in
+                            guard tool.registrationID == registered.registrationID else { throw TarqixError.toolNotFound(name) }
+                            let confirmed = try await approve(tool, history)
+                            if (tool.requiresConfirmation || skill?.requiresConfirmation == true) && !confirmed {
+                                throw TarqixError.confirmationRequired(toolName: name, summary: "Confirm execution of '\(name)'")
+                            }
+                            try Task.checkCancellation()
+                            if tool.sideEffect != .readOnly,
+                               let prior = try await journal.reserve(requestID: requestID, step: history.count,
+                                                                     name: name, structuredArguments: structured) {
                                 return prior
                             }
                             emit(.toolStarted(name))

@@ -91,9 +91,12 @@ public struct TarqixAnthropicProvider: TarqixStructuredGenerationProvider, Senda
             } else if blockType == "tool_use", let name = block["name"] as? String {
                 let callID = (block["id"] as? String) ?? UUID().uuidString
                 var parsedArgs: [String: TarqixJSONValue] = [:]
-                if let rawInput = block["input"],
-                   let argData = try? JSONSerialization.data(withJSONObject: rawInput),
-                   let decoded = try? JSONDecoder().decode([String: TarqixJSONValue].self, from: argData) {
+                if let rawInput = block["input"] {
+                    guard JSONSerialization.isValidJSONObject(rawInput),
+                          let argData = try? JSONSerialization.data(withJSONObject: rawInput),
+                          let decoded = try? JSONDecoder().decode([String: TarqixJSONValue].self, from: argData) else {
+                        throw TarqixError.invalidInput("Malformed tool call arguments for '\(name)'.")
+                    }
                     parsedArgs = decoded
                 }
                 toolCalls.append(TarqixToolCall(id: callID, toolName: name, arguments: parsedArgs))

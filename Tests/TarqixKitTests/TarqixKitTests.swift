@@ -486,5 +486,74 @@ import Foundation
     let response = try await agent.execute("please handle my request")
     #expect(response.providerID == "mock-offline")
     #expect(response.toolResults.count == 1)
+    #expect(response.text == "Executed create_task successfully.")
     #expect(await store.tasks == ["From AI"])
+}
+
+@Test func stage1HardeningPreservesStructuredArgsBlocksUnauthorizedRAGAndDeduplicatesStream() async throws {
+    struct StructuredInput: Codable, Sendable {
+        let count: Int
+        let enabled: Bool
+    }
+    struct MockStructuredProvider: TarqixStructuredGenerationProvider {
+        let id = "mock-structured"
+        let capabilities = TarqixProviderCapabilities(supportsToolCalling: true, isOfflineCapable: true)
+        func isAvailable() async -> Bool { true }
+        func generate(request: TarqixGenerationRequest) async throws -> TarqixGenerationResponse {
+            TarqixGenerationResponse(
+                text: "UNVERIFIED_PRE_EXECUTION_TEXT",
+                toolCalls: [TarqixToolCall(
+                    toolName: "typed_op",
+                    arguments: ["count": .number(42), "enabled": .bool(true)]
+                )],
+                providerID: id
+            )
+        }
+    }
+
+    let def = TarqixAgentDefinition(
+        id: "scoped",
+        name: "Scoped",
+        instructions: "Use typed_op",
+        permissionMode: .allowlist(["typed_op"]),
+        allowedRAGNamespaces: ["public_docs"]
+    )
+    let agent = TarqixAgent(configuration: .offlineFirst, definition: def, providers: [MockStructuredProvider()])
+    try await agent.register(TarqixTool(
+        name: "typed_op",
+        description: "Typed operation",
+        inputSchema: TarqixJSONSchema(
+            type: "object",
+            schemaProperties: [
+                "count": TarqixJSONSchema(type: "integer", minimum: 1),
+                "enabled": TarqixJSONSchema(type: "boolean")
+            ],
+            required: ["count", "enabled"]
+        ),
+        summaryBuilder: { $0 }
+    ) { (input: StructuredInput) async throws -> String in
+        "verified:\(input.count):\(input.enabled)"
+    })
+
+    // 1. Unauthorized RAG namespace is denied
+    let deniedReq = TarqixRequest(input: "hello", metadata: ["rag_namespace": "secret_hr"])
+    await #expect(throws: TarqixError.permissionDenied(
+        toolName: "rag:secret_hr",
+        reason: "RAG namespace 'secret_hr' is not permitted by agent definition."
+    )) {
+        _ = try await agent.execute(deniedReq)
+    }
+
+    // 2. Stream emits verified tool summary (not pre-execution model text) and emits textDelta once
+    var deltas: [String] = []
+    var finalText = ""
+    for try await event in agent.stream("run typed op") {
+        switch event {
+        case .textDelta(let d): deltas.append(d)
+        case .completed(let r): finalText = r.text
+        default: break
+        }
+    }
+    #expect(finalText == "verified:42:true")
+    #expect(deltas == ["verified:42:true"])
 }

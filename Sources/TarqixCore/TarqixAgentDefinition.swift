@@ -288,6 +288,7 @@ public struct TarqixAgentDefinition: Sendable, Codable, Equatable, Identifiable 
     public let permissionMode: TarqixAgentPermissionMode
     public let allowedTools: Set<String>
     public let allowedSkills: Set<String>
+    public let allowedRAGNamespaces: Set<String>?
     public let maxSteps: Int
     public let allowCloudFallback: Bool
     public let maxTokens: Int?
@@ -299,6 +300,7 @@ public struct TarqixAgentDefinition: Sendable, Codable, Equatable, Identifiable 
         permissionMode: TarqixAgentPermissionMode? = nil,
         allowedTools: Set<String> = [],
         allowedSkills: Set<String> = [],
+        allowedRAGNamespaces: Set<String>? = nil,
         maxSteps: Int = 8,
         allowCloudFallback: Bool = false,
         maxTokens: Int? = nil
@@ -322,6 +324,7 @@ public struct TarqixAgentDefinition: Sendable, Codable, Equatable, Identifiable 
             self.allowedTools = allowedTools
         }
         self.allowedSkills = allowedSkills
+        self.allowedRAGNamespaces = allowedRAGNamespaces
         self.maxSteps = max(1, maxSteps)
         self.allowCloudFallback = allowCloudFallback
         self.maxTokens = maxTokens

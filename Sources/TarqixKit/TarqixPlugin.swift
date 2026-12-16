@@ -46,6 +46,7 @@ public actor TarqixPluginRegistrationContext {
     private let hooks: TarqixHookRegistry
     private var registeredTools: [String] = []
     private var registeredHooks: [(id: String, event: TarqixLifecycleHookEvent)] = []
+    private var isClosed: Bool = false
 
     init(manifest: TarqixPluginManifest, registry: TarqixToolRegistry, hooks: TarqixHookRegistry) {
         self.manifest = manifest
@@ -53,10 +54,20 @@ public actor TarqixPluginRegistrationContext {
         self.hooks = hooks
     }
 
+    func close() {
+        isClosed = true
+    }
+
     /// Registers a namespaced tool (`"<namespace>.<tool>"`) on behalf of the plugin.
     public func registerTool<Input: Codable & Sendable, Output: Codable & Sendable>(
         _ tool: TarqixTool<Input, Output>
     ) async throws {
+        guard !isClosed else {
+            throw TarqixError.permissionDenied(
+                toolName: tool.name,
+                reason: "Plugin registration context for '\(manifest.id)' is closed."
+            )
+        }
         let prefix = "\(manifest.namespace)."
         guard tool.name.hasPrefix(prefix) else {
             throw TarqixError.permissionDenied(
@@ -70,6 +81,12 @@ public actor TarqixPluginRegistrationContext {
 
     /// Registers a namespaced runtime hook on behalf of the plugin.
     public func registerHook(_ hook: TarqixRuntimeHook) async throws {
+        guard !isClosed else {
+            throw TarqixError.permissionDenied(
+                toolName: hook.id,
+                reason: "Plugin registration context for '\(manifest.id)' is closed."
+            )
+        }
         let prefix = "\(manifest.namespace)."
         guard hook.id.hasPrefix(prefix) else {
             throw TarqixError.permissionDenied(
@@ -173,6 +190,7 @@ public actor TarqixPluginRegistry {
         )
         do {
             try await plugin.register(into: context)
+            await context.close()
             let snap = await context.snapshot()
             registeredPlugins[manifest.id] = InstalledRecord(
                 manifest: manifest,
@@ -182,6 +200,7 @@ public actor TarqixPluginRegistry {
             )
             usedNamespaces.insert(manifest.namespace)
         } catch {
+            await context.close()
             await context.rollback()
             throw error
         }

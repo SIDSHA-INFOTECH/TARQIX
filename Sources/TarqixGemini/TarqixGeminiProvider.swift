@@ -90,9 +90,12 @@ public struct TarqixGeminiProvider: TarqixStructuredGenerationProvider, Sendable
             if let fn = part["functionCall"] as? [String: Any],
                let name = fn["name"] as? String {
                 var parsedArgs: [String: TarqixJSONValue] = [:]
-                if let rawArgs = fn["args"],
-                   let argData = try? JSONSerialization.data(withJSONObject: rawArgs),
-                   let decoded = try? JSONDecoder().decode([String: TarqixJSONValue].self, from: argData) {
+                if let rawArgs = fn["args"] {
+                    guard JSONSerialization.isValidJSONObject(rawArgs),
+                          let argData = try? JSONSerialization.data(withJSONObject: rawArgs),
+                          let decoded = try? JSONDecoder().decode([String: TarqixJSONValue].self, from: argData) else {
+                        throw TarqixError.invalidInput("Malformed tool call arguments for '\(name)'.")
+                    }
                     parsedArgs = decoded
                 }
                 toolCalls.append(TarqixToolCall(toolName: name, arguments: parsedArgs))
