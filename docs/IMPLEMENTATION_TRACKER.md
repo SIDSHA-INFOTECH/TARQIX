@@ -14,7 +14,7 @@
 | M07 | MCP Client Interoperability (JSON-RPC 2.0 HTTP + registry bridge; URLProtocol-tested) | `INTEGRATED` | `TarqixHTTPMCPTransport` preserves `inputSchema`, typed JSON args, `isError`, JSON-RPC ID correlation, SSE, HTTPS enforcement, and `TarqixAgent.registerMCPTools`; live external MCP server test pending |
 | M08 | Observability, Evaluations, Benchmarks | `INTEGRATED` | `TarqixAuditLogger` (redacted, bounded, wired into `TarqixAgent.audit`) & `TarqixEvaluationMetrics.evaluateActions` with `TarqixEvalThresholds` unit-tested; 50k/100k benchmarks pending |
 | M09 | TARQIX AI Reference App, Voice, Diagnostics | `PARTIAL` | macOS SwiftUI app with live `agent.audit` Inspector & redacted JSON export builds; `Examples/TarqixUIKit` added; physical-device voice validation pending |
-| M10 | Production Validation, CI/CD, DocC, Release | `IN_PROGRESS` | CI workflow exists; DocC, API stability & release gates pending |
+| M10 | Production Validation, CI/CD, DocC, Release | `PARTIAL` | CI hardened (`concurrency` cancellation, `ubuntu-latest` ADK job, `macos-15` timeout) and `xcodebuild docbuild` verified; physical-device & release signing pending |
 | M11 | Optional SPM Plugin Architecture | `INTEGRATED` | `TarqixPluginRegistry` with `TarqixPluginRegistrationContext`, namespace enforcement, rollback on partial failure, disable/uninstall, and SDK/dependency checks unit-tested |
 | M12 | A2A Client Interoperability (transport abstraction only) | `INTEGRATED` | `TarqixHTTPA2ATransport` (Agent Card + `tasks/send`/`get`/`cancel`), trust registry, depth bounds, HTTPS enforcement, and hook integration unit-tested; live external A2A server test pending |
 | M13 | Optional Enterprise Gateway | `NOT_STARTED` | Deferred until core SDK gates pass |
